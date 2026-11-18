@@ -7,6 +7,8 @@ trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 mkdir -p "$TMP/rootfs/root/.codeartsdoer/installers" "$TMP/rootfs/etc" "$TMP/workspace" "$TMP/bin"
+touch "$TMP/bin/loader"
+chmod +x "$TMP/bin/loader"
 printf 'ID=debian\nVERSION_ID=12\n' > "$TMP/rootfs/etc/os-release"
 touch "$TMP/rootfs/root/.codeartsdoer/installers/codearts"
 chmod +x "$TMP/rootfs/root/.codeartsdoer/installers/codearts"
@@ -18,7 +20,7 @@ printf '%s\n' "$CODEARTS_SERVER_PASSWORD" > "$PROOT_PASSWORD_FILE"
 STUB
 chmod +x "$TMP/bin/proot"
 export PROOT_ARGS_FILE="$TMP/args" PROOT_USERNAME_FILE="$TMP/username" PROOT_PASSWORD_FILE="$TMP/password"
-export PROOT_BIN="$TMP/bin/proot" ROOTFS_DIR="$TMP/rootfs" WORKSPACE_DIR="$TMP/workspace"
+export PROOT_BIN="$TMP/bin/proot" PROOT_LOADER="$TMP/bin/loader" ROOTFS_DIR="$TMP/rootfs" WORKSPACE_DIR="$TMP/workspace"
 export CODEARTS_SERVER_USERNAME=mobile-test-user CODEARTS_SERVER_PASSWORD=mobile-test-password
 
 /bin/sh "$LAUNCHER"
@@ -36,6 +38,7 @@ contains "$TMP/workspace:/workspace" || fail "workspace bind mount missing"
 echo "PASS: server starts on loopback, maps workspace and receives session credentials"
 
 if PROOT_BIN="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot should fail"; fi
+if PROOT_LOADER="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot loader should fail"; fi
 if env -u CODEARTS_SERVER_PASSWORD /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing password should fail"; fi
 mv "$TMP/rootfs/root/.codeartsdoer/installers/codearts" "$TMP/codearts.saved"
 if /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing CLI should fail"; fi
