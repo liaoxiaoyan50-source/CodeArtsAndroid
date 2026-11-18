@@ -45,8 +45,10 @@ jobs:
           name: CodeArtsAndroid Debug APK #${{ github.run_number }}
           body: |
             Automated Debug APK build from main.
-            This build is the Android WebView and local-service management shell.
-            PRoot and Debian/Ubuntu rootfs are not bundled yet.
+            This APK downloads pinned Android/Bionic PRoot and Canonical Ubuntu 24.04 ARM64 at first launch,
+            verifies their SHA-256 digests, installs the official Huawei Cloud CodeArts CLI inside PRoot,
+            and hosts the official CodeArts web management UI in Android WebView.
+            Runtime payloads are downloaded on first launch and are not embedded in the APK.
           files: app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
           draft: false
@@ -55,4 +57,4 @@ jobs:
       - name: Build summary
         if: success()
         run: |
-          echo "Debug APK built. PRoot and Debian rootfs are not bundled yet." >> "$GITHUB_STEP_SUMMARY"
+          echo "Debug APK built. First launch provisions verified Android PRoot, Ubuntu 24.04 ARM64 and the official CodeArts CLI." >> "$GITHUB_STEP_SUMMARY"
