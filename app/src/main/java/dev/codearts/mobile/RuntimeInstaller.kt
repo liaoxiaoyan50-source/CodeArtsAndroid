@@ -62,6 +62,13 @@ class RuntimeInstaller(private val context: Context) {
                 "官方 CodeArts CLI 初始化完成后仍未找到可执行文件：${cliFile().path}"
             }
             report("PRoot、Ubuntu 24.04 和 CodeArts CLI 均已就绪。")
+        } catch (error: Exception) {
+            paths.installLog.appendText(
+                "INSTALLATION FAILED: ${error.javaClass.name}: ${error.message}\n" +
+                    error.stackTraceToString() + "\n",
+                Charsets.UTF_8,
+            )
+            throw error
         } finally {
             staging.deleteRecursively()
         }
