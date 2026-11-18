@@ -254,7 +254,9 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     installing.set(false)
                     retryButton.isEnabled = true
-                    showStatus("Ubuntu 运行时安装失败", error.message ?: error.javaClass.simpleName)
+                    val detail = (error.message ?: error.javaClass.simpleName) +
+                        "\n\n详细安装输出：${paths.installLog.absolutePath}"
+                    showStatus("CodeArts 环境初始化失败", detail)
                 }
             }
         }, "codearts-runtime-installer").start()
