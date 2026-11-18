@@ -21,7 +21,7 @@ export PROOT_ARGS_FILE="$TMP/args" PROOT_USERNAME_FILE="$TMP/username" PROOT_PAS
 export PROOT_BIN="$TMP/bin/proot" ROOTFS_DIR="$TMP/rootfs" WORKSPACE_DIR="$TMP/workspace"
 export CODEARTS_SERVER_USERNAME=mobile-test-user CODEARTS_SERVER_PASSWORD=mobile-test-password
 
-"$LAUNCHER"
+"/bin/sh $LAUNCHER"
 contains() { grep -Fxq -- "$1" "$PROOT_ARGS_FILE"; }
 contains serve || fail "CLI serve subcommand missing"
 contains --hostname || fail "hostname option missing"
@@ -35,8 +35,8 @@ contains "$TMP/workspace:/workspace" || fail "workspace bind mount missing"
 [[ "$(cat "$PROOT_PASSWORD_FILE")" == "$CODEARTS_SERVER_PASSWORD" ]] || fail "password not inherited"
 echo "PASS: server starts on loopback, maps workspace and receives session credentials"
 
-if PROOT_BIN="$TMP/bin/missing" "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot should fail"; fi
-if env -u CODEARTS_SERVER_PASSWORD "$LAUNCHER" >/dev/null 2>&1; then fail "missing password should fail"; fi
+if PROOT_BIN="$TMP/bin/missing" "/bin/sh $LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot should fail"; fi
+if env -u CODEARTS_SERVER_PASSWORD "/bin/sh $LAUNCHER" >/dev/null 2>&1; then fail "missing password should fail"; fi
 mv "$TMP/rootfs/root/.codeartsdoer/installers/codearts" "$TMP/codearts.saved"
-if "$LAUNCHER" >/dev/null 2>&1; then fail "missing CLI should fail"; fi
+if "/bin/sh $LAUNCHER" >/dev/null 2>&1; then fail "missing CLI should fail"; fi
 echo "PASS: missing runtime components are rejected"
