@@ -2,6 +2,7 @@
 # Run the official CodeArts CLI local web server inside the app-managed PRoot Linux guest.
 set -eu
 : "${PROOT_BIN:?PROOT_BIN is required}"
+: "${PROOT_LOADER:?PROOT_LOADER is required}"
 : "${ROOTFS_DIR:?ROOTFS_DIR is required}"
 : "${WORKSPACE_DIR:?WORKSPACE_DIR is required}"
 
@@ -9,6 +10,8 @@ CLI_PATH_IN_ROOT="/root/.codeartsdoer/installers/codearts"
 CLI_PATH_ON_HOST="$ROOTFS_DIR$CLI_PATH_IN_ROOT"
 
 [ -x "$PROOT_BIN" ] || { echo "PRoot missing or not executable: $PROOT_BIN" >&2; exit 20; }
+[ -x "$PROOT_LOADER" ] || { echo "PRoot loader missing or not executable: $PROOT_LOADER" >&2; exit 26; }
+export PROOT_LOADER
 [ -f "$ROOTFS_DIR/etc/os-release" ] || { echo "Debian/Ubuntu rootfs incomplete: $ROOTFS_DIR" >&2; exit 21; }
 [ -x "$CLI_PATH_ON_HOST" ] || { echo "Official CodeArts CLI missing: $CLI_PATH_IN_ROOT" >&2; exit 22; }
 [ -d "$WORKSPACE_DIR" ] || { echo "Workspace directory missing: $WORKSPACE_DIR" >&2; exit 23; }
