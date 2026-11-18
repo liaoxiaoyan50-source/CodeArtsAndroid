@@ -324,12 +324,7 @@ class RuntimeInstaller(private val context: Context) {
             }
         }
 
-        pendingLinks.forEach { (link, target) ->
-            val resolved = safeChild(destination, target)
-            require(resolved.exists()) { "rootfs hardlink 目标不存在：$target" }
-            link.parentFile?.mkdirs()
-            Files.createLink(link.toPath(), resolved.toPath())
-        }
+        RootfsHardLinks.materialize(destination, pendingLinks)
     }
 
     private fun safeChild(root: File, entryName: String): File {
