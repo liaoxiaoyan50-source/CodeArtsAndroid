@@ -126,7 +126,7 @@ class RuntimeInstaller(private val context: Context) {
                 if (entry.isDirectory) output.mkdirs() else {
                     output.parentFile?.mkdirs()
                     FileOutputStream(output).use { out -> zip.copyTo(out) }
-                    output.setExecutable(entry.name == "proot" || entry.name.endsWith("/loader"), true)
+                    output.setExecutable(entry.name == "proot" || entry.name == "loader" || entry.name == "loader-m32" || entry.name.endsWith("/loader"), true)
                 }
                 zip.closeEntry()
             }
