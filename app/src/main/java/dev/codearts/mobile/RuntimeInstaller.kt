@@ -140,6 +140,7 @@ class RuntimeInstaller(private val context: Context) {
             .apply {
                 environment().apply {
                     put("PROOT_BIN", paths.proot.absolutePath)
+                    put("PROOT_LOADER", paths.prootLoader.absolutePath)
                     put("ROOTFS_DIR", paths.rootfs.absolutePath)
                     put("BOOTSTRAP_SCRIPT", paths.bootstrapScript.absolutePath)
                     put("PROOT_TMP_DIR", paths.prootTmp.absolutePath)
