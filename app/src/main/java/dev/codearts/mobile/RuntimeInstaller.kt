@@ -195,40 +195,61 @@ class RuntimeInstaller(private val context: Context) {
         expectedSha: String,
         progress: (String) -> Unit,
     ) {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20_000
-            readTimeout = 60_000
-            instanceFollowRedirects = true
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", "CodeArtsAndroid/0.3")
-        }
-        try {
-            require(connection.responseCode in 200..299) { "下载失败：HTTP ${connection.responseCode}" }
-            val total = connection.contentLengthLong
-            var count = 0L
-            connection.inputStream.use { input ->
-                FileOutputStream(destination).use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        count += n
-                        require(count <= MAX_DOWNLOAD_BYTES) { "下载文件超过大小限制" }
-                        output.write(buffer, 0, n)
-                        if (total > 0 && count % (2L * 1024 * 1024) < n) {
-                            progress("下载中：${count / 1024 / 1024} / ${total / 1024 / 1024} MB")
+        val partial = File(destination.parentFile, destination.name + ".part")
+        RetryExecutor.run(
+            maxAttempts = DOWNLOAD_ATTEMPTS,
+            delayMillis = { failedAttempt -> DOWNLOAD_RETRY_BASE_DELAY_MS shl (failedAttempt - 1) },
+            operation = { attempt ->
+                partial.delete()
+                progress("下载尝试 $attempt/$DOWNLOAD_ATTEMPTS：${destination.name}")
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 30_000
+                    readTimeout = 120_000
+                    instanceFollowRedirects = true
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "CodeArtsAndroid/0.3")
+                    setRequestProperty("Accept-Encoding", "identity")
+                }
+                try {
+                    val status = connection.responseCode
+                    if (status !in 200..299) {
+                        throw java.io.IOException("下载失败：HTTP $status")
+                    }
+                    val total = connection.contentLengthLong
+                    var count = 0L
+                    connection.inputStream.use { input ->
+                        FileOutputStream(partial).use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                count += n
+                                require(count <= MAX_DOWNLOAD_BYTES) { "下载文件超过大小限制" }
+                                output.write(buffer, 0, n)
+                                if (total > 0 && count % (2L * 1024 * 1024) < n) {
+                                    progress("下载中：${count / 1024 / 1024} / ${total / 1024 / 1024} MB")
+                                }
+                            }
+                            output.fd.sync()
                         }
                     }
+                } finally {
+                    connection.disconnect()
                 }
-            }
-        } finally {
-            connection.disconnect()
-        }
 
-        val actual = sha256(destination)
-        require(actual.equals(expectedSha, ignoreCase = true)) {
-            "SHA-256 校验失败：${destination.name}，期望 $expectedSha，实际 $actual"
-        }
+                val actual = sha256(partial)
+                if (!actual.equals(expectedSha, ignoreCase = true)) {
+                    throw java.io.IOException(
+                        "SHA-256 校验失败：${destination.name}，期望 $expectedSha，实际 $actual",
+                    )
+                }
+                destination.delete()
+                check(partial.renameTo(destination)) { "无法保存已校验的下载文件：${destination.path}" }
+                progress("下载完成并通过 SHA-256 校验：${destination.name}")
+                Unit
+            },
+        )
+        partial.delete()
     }
 
     private fun sha256(file: File): String {
@@ -339,6 +360,8 @@ class RuntimeInstaller(private val context: Context) {
         const val UBUNTU_URL = "https://partner-images.canonical.com/oci/noble/current/ubuntu-noble-oci-arm64-root.tar.gz"
         const val UBUNTU_SHA256 = "5a9ff44455967f63474d9dfa66950d9f21d7bdb5748527edc038b7d3c59286de"
         private const val MAX_DOWNLOAD_BYTES = 256L * 1024 * 1024
+        private const val DOWNLOAD_ATTEMPTS = 4
+        private const val DOWNLOAD_RETRY_BASE_DELAY_MS = 1_500L
         private const val MAX_PROGRESS_LINE_LENGTH = 180
     }
 }
