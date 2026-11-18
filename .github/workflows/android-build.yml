@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-build-${{ github.ref }}
@@ -37,12 +37,21 @@ jobs:
         run: ./scripts/validate-source.sh
       - name: Unit tests and APK
         run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
-      - uses: actions/upload-artifact@v4
+      - name: Publish Debug APK to GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
         with:
-          name: CodeArtsAndroid-debug-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
+          tag_name: debug-build-${{ github.run_number }}
+          name: CodeArtsAndroid Debug APK #${{ github.run_number }}
+          body: |
+            Automated Debug APK build from main.
+            This build is the Android WebView and local-service management shell.
+            PRoot and Debian/Ubuntu rootfs are not bundled yet.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: true
+          make_latest: false
       - name: Build summary
         if: success()
         run: |

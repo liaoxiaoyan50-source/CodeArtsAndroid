@@ -26,7 +26,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
 
 ## GitHub Actions
 
-推送到 main、创建 PR 或手动运行 Android APK Build workflow，都会执行验证、单元测试和 Debug APK 构建。成功后在 Actions 的 Artifacts 下载 APK。
+推送到 main、创建 PR 或手动运行 Android APK Build workflow，都会执行验证、单元测试和 Debug APK 构建。成功后在仓库 Releases 下载 APK。Actions artifact 存储配额可能不足，因此本项目将 APK 发布为私有仓库的 prerelease 资产。
 
 ## 本地服务
 
@@ -35,3 +35,8 @@ codearts serve --hostname 127.0.0.1 --port 4096
 ```
 
 服务仅绑定 loopback。请勿向局域网或公网暴露。
+
+
+## Download a cloud-built APK
+
+Open the repository's **Releases** page and download `app-debug.apk` from the newest `CodeArtsAndroid Debug APK` prerelease. Pull-request builds compile but do not publish a release. Release publication requires `contents: write` for the repository's GitHub Actions token.
