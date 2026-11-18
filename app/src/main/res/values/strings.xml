@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">CodeArts 本地版</string>
+    <string name="notification_channel_name">CodeArts 本地服务</string>
+    <string name="notification_channel_description">保持手机本地 CodeArts CLI Web 管理服务运行</string>
+</resources>

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+bash -n "$ROOT/app/src/main/assets/runtime/start-codearts.sh"
+bash -n "$ROOT/app/src/main/assets/runtime/bootstrap-codearts.sh"
+bash -n "$ROOT/scripts/test-start-codearts.sh"
+bash -n "$ROOT/scripts/test-github-actions.sh"
+"$ROOT/scripts/test-start-codearts.sh"
+"$ROOT/scripts/test-github-actions.sh"
+python3 - "$ROOT" <<'PY'
+import pathlib, sys, xml.etree.ElementTree as ET
+root = pathlib.Path(sys.argv[1])
+for path in (root / "app/src/main").rglob("*.xml"):
+    ET.parse(path)
+    print(f"XML OK: {path.relative_to(root)}")
+PY
+echo "PASS: source validation finished; Android compilation runs on GitHub Actions."

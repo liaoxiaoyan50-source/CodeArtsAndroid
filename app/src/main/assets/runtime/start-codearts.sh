@@ -1,0 +1,25 @@
+#!/system/bin/sh
+# Run the official CodeArts CLI local web server inside the app-managed PRoot Linux guest.
+set -eu
+: "${PROOT_BIN:?PROOT_BIN is required}"
+: "${ROOTFS_DIR:?ROOTFS_DIR is required}"
+: "${WORKSPACE_DIR:?WORKSPACE_DIR is required}"
+
+CLI_PATH_IN_ROOT="/root/.codeartsdoer/installers/codearts"
+CLI_PATH_ON_HOST="$ROOTFS_DIR$CLI_PATH_IN_ROOT"
+
+[ -x "$PROOT_BIN" ] || { echo "PRoot missing or not executable: $PROOT_BIN" >&2; exit 20; }
+[ -f "$ROOTFS_DIR/etc/os-release" ] || { echo "Debian/Ubuntu rootfs incomplete: $ROOTFS_DIR" >&2; exit 21; }
+[ -x "$CLI_PATH_ON_HOST" ] || { echo "Official CodeArts CLI missing: $CLI_PATH_IN_ROOT" >&2; exit 22; }
+[ -d "$WORKSPACE_DIR" ] || { echo "Workspace directory missing: $WORKSPACE_DIR" >&2; exit 23; }
+[ -n "${CODEARTS_SERVER_USERNAME:-}" ] || { echo "Local server username missing" >&2; exit 24; }
+[ -n "${CODEARTS_SERVER_PASSWORD:-}" ] || { echo "Local server password missing" >&2; exit 25; }
+
+export HOME=/root
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.codeartsdoer/installers"
+export LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color TMPDIR=/tmp PROOT_NO_SECCOMP=1
+
+exec "$PROOT_BIN" \
+  --link2symlink --kill-on-exit -0 -r "$ROOTFS_DIR" \
+  -b /dev -b /proc -b /sys -b "$WORKSPACE_DIR:/workspace" \
+  -w /workspace "$CLI_PATH_IN_ROOT" serve --hostname 127.0.0.1 --port 4096

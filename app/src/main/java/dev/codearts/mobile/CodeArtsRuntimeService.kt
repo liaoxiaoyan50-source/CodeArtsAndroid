@@ -1,0 +1,163 @@
+package dev.codearts.mobile
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import java.io.FileOutputStream
+import java.io.OutputStreamWriter
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+class CodeArtsRuntimeService : Service() {
+    private val watcher = Executors.newSingleThreadExecutor()
+    @Volatile private var process: Process? = null
+    private val stopping = AtomicBoolean(false)
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopRuntime()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        startForegroundCompat(buildNotification())
+        if (process?.isAlive == true) return START_STICKY
+        startRuntime()
+        return START_STICKY
+    }
+
+    private fun startRuntime() {
+        val paths = RuntimeLayout.ensureDirectories(this)
+        val missing = RuntimeLayout.missingRequirements(paths)
+        if (missing.isNotEmpty()) {
+            RuntimeStatus.lastError = "运行环境尚未安装：" + missing.joinToString("；")
+            stopSelf()
+            return
+        }
+
+        stopping.set(false)
+        RuntimeStatus.lastError = null
+        RuntimeStatus.lastExitCode = null
+        val (username, password) = ServerSession.create()
+        try {
+            val builder = ProcessBuilder("/system/bin/sh", paths.launcher.absolutePath)
+                .redirectErrorStream(true)
+            builder.environment().apply {
+                put("PROOT_BIN", paths.proot.absolutePath)
+                put("ROOTFS_DIR", paths.rootfs.absolutePath)
+                put("WORKSPACE_DIR", paths.workspace.absolutePath)
+                put("PROOT_TMP_DIR", paths.prootTmp.absolutePath)
+                put("CODEARTS_SERVER_USERNAME", username)
+                put("CODEARTS_SERVER_PASSWORD", password)
+            }
+            val child = builder.start()
+            process = child
+            RuntimeStatus.startedAtMillis = System.currentTimeMillis()
+            consumeOutput(child, paths.log, username, password)
+            watcher.execute {
+                val exitCode = runCatching { child.waitFor() }.getOrDefault(-1)
+                if (!stopping.get()) {
+                    RuntimeStatus.lastExitCode = exitCode
+                    RuntimeStatus.lastError = "CodeArts 服务已退出（exit=$exitCode），请查看应用日志。"
+                    ServerSession.clear()
+                    stopSelf()
+                }
+            }
+        } catch (error: Exception) {
+            ServerSession.clear()
+            RuntimeStatus.lastError = "启动失败：${error.javaClass.simpleName}: ${error.message}"
+            stopSelf()
+        }
+    }
+
+    private fun consumeOutput(child: Process, logFile: java.io.File, username: String, password: String) {
+        Thread({
+            runCatching {
+                logFile.parentFile?.mkdirs()
+                OutputStreamWriter(FileOutputStream(logFile, true), Charsets.UTF_8).buffered().use { writer ->
+                    child.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                        lines.forEach { line ->
+                            writer.write(line.replace(password, "<redacted>").replace(username, "<redacted>"))
+                            writer.newLine()
+                            writer.flush()
+                        }
+                    }
+                }
+            }
+        }, "codearts-log-reader").apply { isDaemon = true }.start()
+    }
+
+    private fun stopRuntime(clearError: Boolean = true) {
+        stopping.set(true)
+        process?.let { child ->
+            runCatching { child.destroy() }
+            if (child.isAlive) runCatching { child.destroyForcibly() }
+        }
+        process = null
+        ServerSession.clear()
+        if (clearError) RuntimeStatus.lastError = null
+    }
+
+    override fun onDestroy() {
+        stopRuntime(clearError = RuntimeStatus.lastError == null)
+        watcher.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun buildNotification(): Notification {
+        val stopIntent = Intent(this, CodeArtsRuntimeService::class.java).setAction(ACTION_STOP)
+        val pending = PendingIntent.getService(
+            this, 100, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("CodeArts 本地服务")
+            .setContentText("本机 Web 管理页面：127.0.0.1:4096")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(android.R.drawable.ic_media_pause, "停止服务", pending)
+            .build()
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else startForeground(NOTIFICATION_ID, notification)
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID, getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_LOW,
+            )
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    companion object {
+        const val ACTION_START = "dev.codearts.mobile.action.START"
+        const val ACTION_STOP = "dev.codearts.mobile.action.STOP"
+        private const val CHANNEL_ID = "codearts_local_runtime"
+        private const val NOTIFICATION_ID = 4109
+    }
+}
+
+object RuntimeStatus {
+    @Volatile var lastError: String? = null
+    @Volatile var lastExitCode: Int? = null
+    @Volatile var startedAtMillis: Long? = null
+}
