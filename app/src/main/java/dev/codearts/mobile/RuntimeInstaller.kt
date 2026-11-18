@@ -1,6 +1,7 @@
 package dev.codearts.mobile
 
 import android.content.Context
+import android.net.ConnectivityManager
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import java.io.BufferedInputStream
@@ -16,66 +17,182 @@ import java.util.zip.ZipInputStream
 class RuntimeInstaller(private val context: Context) {
     private val paths = RuntimeLayout.from(context)
 
+    /**
+     * Installs only missing components. A failed CLI bootstrap can therefore be retried
+     * without downloading and extracting the PRoot binary and Ubuntu rootfs again.
+     */
     fun install(progress: (String) -> Unit = {}) {
         paths.runtimeDir.mkdirs()
-        val staging = File(context.cacheDir, "ubuntu-runtime-staging").apply {
+        paths.prootTmp.mkdirs()
+        val staging = File(context.cacheDir, "codearts-runtime-staging").apply {
             deleteRecursively()
             mkdirs()
         }
+
         try {
-            val binStage = File(staging, "bin").apply { mkdirs() }
-            val prootZip = File(staging, "proot-aarch64.zip")
-            progress("下载 Android ARM64 PRoot…")
-            downloadVerified(PROOT_URL, prootZip, PROOT_SHA256, progress)
-            extractZipSafely(prootZip, binStage)
-            val proot = File(binStage, "proot")
-            require(proot.isFile && proot.length() > 32_000) { "PRoot 压缩包中缺少有效 proot 可执行文件" }
-            require(proot.setExecutable(true, true)) { "无法设置 PRoot 执行权限" }
-
-            val rootfsArchive = File(staging, "ubuntu-noble-arm64-root.tar.gz")
-            progress("下载 Canonical Ubuntu 24.04 ARM64 rootfs…")
-            downloadVerified(UBUNTU_URL, rootfsArchive, UBUNTU_SHA256, progress)
-            val rootfsStage = File(staging, "rootfs").apply { mkdirs() }
-            progress("正在解压 Ubuntu rootfs…")
-            extractTarGzSafely(rootfsArchive, rootfsStage, progress)
-            validateUbuntu(rootfsStage)
-
-            progress("正在安装运行时文件…")
-            val targetBin = File(paths.runtimeDir, "bin")
-            val targetRootfs = paths.rootfs
-            val oldBin = File(paths.runtimeDir, "bin.previous")
-            val oldRootfs = File(paths.runtimeDir, "rootfs.previous")
-            oldBin.deleteRecursively()
-            oldRootfs.deleteRecursively()
-            if (targetBin.exists()) check(targetBin.renameTo(oldBin)) { "无法备份旧 PRoot" }
-            if (targetRootfs.exists()) check(targetRootfs.renameTo(oldRootfs)) { "无法备份旧 Ubuntu rootfs" }
-            try {
-                check(binStage.renameTo(targetBin)) { "无法安装 PRoot" }
-                check(rootfsStage.renameTo(targetRootfs)) { "无法安装 Ubuntu rootfs" }
-                check(File(targetBin, "proot").setExecutable(true, true)) { "PRoot 不可执行" }
-                validateUbuntu(targetRootfs)
-                oldBin.deleteRecursively()
-                oldRootfs.deleteRecursively()
-            } catch (error: Exception) {
-                targetBin.deleteRecursively()
-                targetRootfs.deleteRecursively()
-                oldBin.renameTo(targetBin)
-                oldRootfs.renameTo(targetRootfs)
-                throw error
+            if (!isProotReady()) {
+                installProot(staging, progress)
+            } else {
+                progress("Android ARM64 PRoot 已就绪，跳过下载。")
             }
-            progress("Ubuntu 24.04 ARM64 运行时安装完成。")
+
+            if (!isUbuntuReady()) {
+                installUbuntu(staging, progress)
+            } else {
+                progress("Ubuntu 24.04 ARM64 已就绪，跳过下载。")
+            }
+
+            validateUbuntu(paths.rootfs)
+            GuestNetworkConfig.refresh(context, paths.rootfs)
+
+            if (!isCodeArtsCliReady()) {
+                installCodeArtsCli(progress)
+            } else {
+                progress("官方 CodeArts CLI 已安装，跳过初始化。")
+            }
+
+            check(isCodeArtsCliReady()) {
+                "官方 CodeArts CLI 初始化完成后仍未找到可执行文件：${cliFile().path}"
+            }
+            progress("PRoot、Ubuntu 24.04 和 CodeArts CLI 均已就绪。")
         } finally {
             staging.deleteRecursively()
         }
     }
 
-    private fun downloadVerified(url: String, destination: File, expectedSha: String, progress: (String) -> Unit) {
+    private fun isProotReady(): Boolean =
+        paths.proot.isFile && paths.proot.canExecute() &&
+            paths.prootLoader.isFile && paths.prootLoader.canExecute()
+
+    private fun isUbuntuReady(): Boolean =
+        runCatching { validateUbuntu(paths.rootfs) }.isSuccess
+
+    private fun isCodeArtsCliReady(): Boolean =
+        cliFile().let { it.isFile && it.canExecute() }
+
+    private fun cliFile(): File =
+        File(paths.rootfs, "root/.codeartsdoer/installers/codearts")
+
+    private fun installProot(staging: File, progress: (String) -> Unit) {
+        val binStage = File(staging, "bin-stage").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val archive = File(staging, "proot-aarch64.zip")
+        progress("下载 Android/Bionic ARM64 PRoot…")
+        downloadVerified(PROOT_URL, archive, PROOT_SHA256, progress)
+        extractZipSafely(archive, binStage)
+        validateProot(binStage)
+
+        val target = File(paths.runtimeDir, "bin")
+        replaceDirectory(
+            staged = binStage,
+            target = target,
+            backup = File(paths.runtimeDir, "bin.previous"),
+            label = "PRoot",
+            validate = ::validateProot,
+        )
+        progress("Android ARM64 PRoot 和 loader 安装完成。")
+    }
+
+    private fun installUbuntu(staging: File, progress: (String) -> Unit) {
+        val archive = File(staging, "ubuntu-noble-arm64-root.tar.gz")
+        progress("下载 Canonical Ubuntu 24.04 ARM64 rootfs…")
+        downloadVerified(UBUNTU_URL, archive, UBUNTU_SHA256, progress)
+        val rootfsStage = File(staging, "rootfs-stage").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        progress("正在安全解压 Ubuntu rootfs…")
+        extractTarGzSafely(archive, rootfsStage, progress)
+        validateUbuntu(rootfsStage)
+
+        replaceDirectory(
+            staged = rootfsStage,
+            target = paths.rootfs,
+            backup = File(paths.runtimeDir, "rootfs.previous"),
+            label = "Ubuntu rootfs",
+            validate = ::validateUbuntu,
+        )
+        progress("Ubuntu 24.04 ARM64 rootfs 安装完成。")
+    }
+
+    private fun installCodeArtsCli(progress: (String) -> Unit) {
+        check(isProotReady()) { "PRoot 主程序或 loader 缺失，无法初始化 CodeArts CLI。" }
+        validateUbuntu(paths.rootfs)
+        check(paths.bootstrapLauncher.isFile && paths.bootstrapLauncher.canExecute()) {
+            "PRoot bootstrap 启动脚本缺失：${paths.bootstrapLauncher.path}"
+        }
+        check(paths.bootstrapScript.isFile) {
+            "官方 CodeArts CLI 初始化脚本缺失：${paths.bootstrapScript.path}"
+        }
+
+        progress("正在通过 PRoot 进入 Ubuntu，安装华为云官方 CodeArts CLI…")
+        val process = ProcessBuilder("/system/bin/sh", paths.bootstrapLauncher.absolutePath)
+            .redirectErrorStream(true)
+            .apply {
+                environment().apply {
+                    put("PROOT_BIN", paths.proot.absolutePath)
+                    put("ROOTFS_DIR", paths.rootfs.absolutePath)
+                    put("BOOTSTRAP_SCRIPT", paths.bootstrapScript.absolutePath)
+                    put("PROOT_TMP_DIR", paths.prootTmp.absolutePath)
+                }
+            }
+            .start()
+
+        try {
+            process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.forEach { line ->
+                    val message = line.trim()
+                    if (message.isNotEmpty()) progress(message.take(MAX_PROGRESS_LINE_LENGTH))
+                }
+            }
+            val exitCode = process.waitFor()
+            check(exitCode == 0) {
+                "CodeArts CLI 官方安装脚本执行失败（exit=$exitCode）。请检查网络连接和运行时安装日志后重试。"
+            }
+        } catch (error: Exception) {
+            if (process.isAlive) process.destroyForcibly()
+            throw error
+        }
+    }
+
+    private fun replaceDirectory(
+        staged: File,
+        target: File,
+        backup: File,
+        label: String,
+        validate: (File) -> Unit,
+    ) {
+        backup.deleteRecursively()
+        val hadPrevious = target.exists()
+        if (hadPrevious) check(target.renameTo(backup)) { "无法备份旧 $label" }
+
+        try {
+            check(staged.renameTo(target)) { "无法安装 $label" }
+            validate(target)
+            backup.deleteRecursively()
+        } catch (error: Exception) {
+            target.deleteRecursively()
+            if (hadPrevious) {
+                check(backup.renameTo(target)) { "$label 安装失败，且无法恢复旧版本：${backup.path}" }
+            }
+            throw error
+        }
+    }
+
+    private fun downloadVerified(
+        url: String,
+        destination: File,
+        expectedSha: String,
+        progress: (String) -> Unit,
+    ) {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 60_000
             instanceFollowRedirects = true
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "CodeArtsAndroid/0.2")
+            setRequestProperty("User-Agent", "CodeArtsAndroid/0.3")
         }
         try {
             require(connection.responseCode in 200..299) { "下载失败：HTTP ${connection.responseCode}" }
@@ -99,6 +216,7 @@ class RuntimeInstaller(private val context: Context) {
         } finally {
             connection.disconnect()
         }
+
         val actual = sha256(destination)
         require(actual.equals(expectedSha, ignoreCase = true)) {
             "SHA-256 校验失败：${destination.name}，期望 $expectedSha，实际 $actual"
@@ -123,10 +241,18 @@ class RuntimeInstaller(private val context: Context) {
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val output = safeChild(destination, entry.name)
-                if (entry.isDirectory) output.mkdirs() else {
+                if (entry.isDirectory) {
+                    output.mkdirs()
+                } else {
                     output.parentFile?.mkdirs()
                     FileOutputStream(output).use { out -> zip.copyTo(out) }
-                    output.setExecutable(entry.name == "proot" || entry.name == "loader" || entry.name == "loader-m32" || entry.name.endsWith("/loader"), true)
+                    val executable = entry.name == "proot" ||
+                        entry.name == "loader" ||
+                        entry.name == "loader-m32" ||
+                        entry.name.endsWith("/loader")
+                    if (executable) check(output.setExecutable(true, true)) {
+                        "无法设置 PRoot 组件执行权限：${entry.name}"
+                    }
                 }
                 zip.closeEntry()
             }
@@ -161,6 +287,7 @@ class RuntimeInstaller(private val context: Context) {
                 if (entryCount % 500 == 0) progress("解压 Ubuntu 文件：$entryCount")
             }
         }
+
         pendingLinks.forEach { (link, target) ->
             val resolved = safeChild(destination, target)
             require(resolved.exists()) { "rootfs hardlink 目标不存在：$target" }
@@ -179,6 +306,15 @@ class RuntimeInstaller(private val context: Context) {
         return normalized
     }
 
+    private fun validateProot(binDir: File) {
+        val proot = File(binDir, "proot")
+        val loader = File(binDir, "loader")
+        require(proot.isFile && proot.length() > 32_000) { "PRoot 包中缺少有效 Android ARM64 proot 可执行文件" }
+        require(loader.isFile && loader.length() > 0) { "PRoot 包中缺少 loader 组件" }
+        require(proot.canExecute()) { "PRoot 主程序不可执行" }
+        require(loader.canExecute()) { "PRoot loader 不可执行" }
+    }
+
     private fun validateUbuntu(rootfs: File) {
         val osRelease = File(rootfs, "etc/os-release")
         require(osRelease.isFile) { "Ubuntu rootfs 缺少 /etc/os-release" }
@@ -195,5 +331,30 @@ class RuntimeInstaller(private val context: Context) {
         const val UBUNTU_URL = "https://partner-images.canonical.com/oci/noble/current/ubuntu-noble-oci-arm64-root.tar.gz"
         const val UBUNTU_SHA256 = "5a9ff44455967f63474d9dfa66950d9f21d7bdb5748527edc038b7d3c59286de"
         private const val MAX_DOWNLOAD_BYTES = 256L * 1024 * 1024
+        private const val MAX_PROGRESS_LINE_LENGTH = 180
+    }
+}
+
+/** Keep the PRoot guest's resolver in sync with the Android network. */
+object GuestNetworkConfig {
+    fun refresh(context: Context, rootfs: File) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val activeNetwork = connectivity?.activeNetwork
+        val linkProperties = activeNetwork?.let(connectivity::getLinkProperties)
+        val detectedServers = linkProperties?.dnsServers.orEmpty()
+            .filterNot { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress }
+            .mapNotNull { it.hostAddress?.substringBefore('%') }
+            .distinct()
+
+        // Android may expose no active DNS servers while a network is switching.
+        // Public resolvers keep first-run apt/CLI installation functional in that case.
+        val servers = detectedServers.ifEmpty { listOf("1.1.1.1", "8.8.8.8") }
+        val resolver = File(rootfs, "etc/resolv.conf")
+        resolver.parentFile?.mkdirs()
+        Files.deleteIfExists(resolver.toPath())
+        resolver.writeText(
+            servers.joinToString(separator = "\n", postfix = "\n") { "nameserver $it" } +
+                "options timeout:2 attempts:2\n",
+        )
     }
 }
