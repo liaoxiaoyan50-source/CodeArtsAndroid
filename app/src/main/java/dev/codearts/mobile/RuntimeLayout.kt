@@ -14,6 +14,7 @@ object RuntimeLayout {
         val bootstrapLauncher: File,
         val bootstrapScript: File,
         val log: File,
+        val installLog: File,
         val prootTmp: File,
     )
 
@@ -29,6 +30,7 @@ object RuntimeLayout {
             bootstrapLauncher = File(runtime, "bootstrap-codearts-runtime.sh"),
             bootstrapScript = File(runtime, "bootstrap-codearts.sh"),
             log = File(context.filesDir, "logs/codearts-serve.log"),
+            installLog = File(context.filesDir, "logs/runtime-install.log"),
             prootTmp = File(context.cacheDir, "proot-tmp"),
         )
     }
@@ -40,6 +42,7 @@ object RuntimeLayout {
             paths.rootfs,
             paths.workspace,
             paths.log.parentFile!!,
+            paths.installLog.parentFile!!,
             paths.prootTmp,
         ).forEach { it.mkdirs() }
 
