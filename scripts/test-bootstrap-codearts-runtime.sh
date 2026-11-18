@@ -8,16 +8,19 @@ trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 mkdir -p "$TMP/rootfs/etc" "$TMP/bin" "$TMP/proot-tmp"
+touch "$TMP/bin/loader"
+chmod +x "$TMP/bin/loader"
 printf 'ID=ubuntu\nVERSION_ID="24.04"\n' > "$TMP/rootfs/etc/os-release"
 printf '#!/usr/bin/env bash\necho bootstrap-test\n' > "$TMP/bootstrap-codearts.sh"
 cat > "$TMP/bin/proot" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$PROOT_ARGS_FILE"
-printf '%s\n' "$HOME|$TMPDIR|$PROOT_TMP_DIR|$PROOT_NO_SECCOMP" > "$PROOT_ENV_FILE"
+printf '%s\n' "$HOME|$TMPDIR|$PROOT_TMP_DIR|$PROOT_NO_SECCOMP|$PROOT_LOADER" > "$PROOT_ENV_FILE"
 STUB
 chmod +x "$TMP/bin/proot"
 
 export PROOT_BIN="$TMP/bin/proot"
+export PROOT_LOADER="$TMP/bin/loader"
 export ROOTFS_DIR="$TMP/rootfs"
 export BOOTSTRAP_SCRIPT="$TMP/bootstrap-codearts.sh"
 export PROOT_TMP_DIR="$TMP/proot-tmp"
@@ -41,9 +44,11 @@ contains /tmp/codearts-bootstrap.sh || fail "bootstrap script path missing"
 [[ -s "$ROOTFS_DIR/tmp/codearts-bootstrap.sh" ]] || fail "bootstrap script was not copied into guest rootfs"
 grep -q 'bootstrap-test' "$ROOTFS_DIR/tmp/codearts-bootstrap.sh" || fail "copied bootstrap content differs"
 grep -Fq '/root|/tmp|' "$PROOT_ENV_FILE" || fail "guest HOME/TMPDIR not configured"
-grep -Fq '|1' "$PROOT_ENV_FILE" || fail "PROOT_NO_SECCOMP must be enabled"
+grep -Fq '|1|' "$PROOT_ENV_FILE" || fail "PROOT_NO_SECCOMP must be enabled"
+grep -Fq "$PROOT_LOADER" "$PROOT_ENV_FILE" || fail "PRoot loader path must be exported"
 echo "PASS: runtime bootstrap is copied into Ubuntu and invoked with Android PRoot"
 
 if PROOT_BIN="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot should fail"; fi
 if BOOTSTRAP_SCRIPT="$TMP/missing.sh" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing bootstrap script should fail"; fi
+if PROOT_LOADER="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot loader should fail"; fi
 echo "PASS: bootstrap refuses missing runtime inputs"
