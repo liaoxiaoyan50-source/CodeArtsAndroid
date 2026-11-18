@@ -29,32 +29,39 @@ class RuntimeInstaller(private val context: Context) {
             mkdirs()
         }
 
+        paths.installLog.writeText("CodeArtsAndroid runtime setup started\\n", Charsets.UTF_8)
+        val report: (String) -> Unit = { message ->
+            paths.installLog.appendText(message + "\\n", Charsets.UTF_8)
+            progress(message)
+        }
+
         try {
             if (!isProotReady()) {
-                installProot(staging, progress)
+                installProot(staging, report)
             } else {
-                progress("Android ARM64 PRoot 已就绪，跳过下载。")
+                report("Android ARM64 PRoot 已就绪，跳过下载。")
             }
 
             if (!isUbuntuReady()) {
-                installUbuntu(staging, progress)
+                installUbuntu(staging, report)
             } else {
-                progress("Ubuntu 24.04 ARM64 已就绪，跳过下载。")
+                report("Ubuntu 24.04 ARM64 已就绪，跳过下载。")
             }
 
             validateUbuntu(paths.rootfs)
             GuestNetworkConfig.refresh(context, paths.rootfs)
+            report("已刷新 Ubuntu DNS 配置。")
 
             if (!isCodeArtsCliReady()) {
-                installCodeArtsCli(progress)
+                installCodeArtsCli(report)
             } else {
-                progress("官方 CodeArts CLI 已安装，跳过初始化。")
+                report("官方 CodeArts CLI 已安装，跳过初始化。")
             }
 
             check(isCodeArtsCliReady()) {
                 "官方 CodeArts CLI 初始化完成后仍未找到可执行文件：${cliFile().path}"
             }
-            progress("PRoot、Ubuntu 24.04 和 CodeArts CLI 均已就绪。")
+            report("PRoot、Ubuntu 24.04 和 CodeArts CLI 均已就绪。")
         } finally {
             staging.deleteRecursively()
         }
