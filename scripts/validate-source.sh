@@ -6,10 +6,10 @@ bash -n "$ROOT/app/src/main/assets/runtime/bootstrap-codearts.sh"
 bash -n "$ROOT/app/src/main/assets/runtime/bootstrap-codearts-runtime.sh"
 bash -n "$ROOT/app/src/main/assets/runtime/install-ubuntu.sh"
 bash -n "$ROOT/scripts/test-start-codearts.sh"
-bash -n bash "$ROOT/scripts/test-bootstrap-codearts-runtime.sh"
+bash -n "$ROOT/scripts/test-bootstrap-codearts-runtime.sh"
 bash -n "$ROOT/scripts/test-github-actions.sh"
 "$ROOT/scripts/test-start-codearts.sh"
-"$ROOT/scripts/test-bootstrap-codearts-runtime.sh"
+bash "$ROOT/scripts/test-bootstrap-codearts-runtime.sh"
 "$ROOT/scripts/test-github-actions.sh"
 python3 - "$ROOT" <<'PY'
 import pathlib, sys, xml.etree.ElementTree as ET
