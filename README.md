@@ -1,19 +1,27 @@
 # CodeArtsAndroid
 
-独立 Android 容器工程：**PRoot + Ubuntu 24.04 ARM64 + 华为云官方 CodeArts CLI serve + Android WebView**。
+独立 Android APK：**Android/Bionic ARM64 PRoot + Ubuntu 24.04 ARM64 + 华为云官方 CodeArts CLI serve + Android WebView**。
 
-主界面不是终端。App 在后台启动本机 `codearts serve`，WebView 加载 `http://127.0.0.1:4096/`。
+主界面不是终端。App 在本地启动官方 `codearts serve`，然后由 Android WebView 加载官方管理页面：
 
-## 当前迭代状态
+```text
+http://127.0.0.1:4096/
+```
 
-- Kotlin Android WebView 工程骨架
-- 前台服务生命周期管理
-- 本地服务端口就绪检测
-- WebView 本机地址限制、文件选择器
-- 本地服务认证凭据管理
-- CLI 启动及首次安装脚本\n- PRoot 与 Ubuntu 24.04 ARM64 自动下载、校验、解压
+## 当前实现
 
-**重要：当前源码尚未集成 PRoot 二进制和 Ubuntu 24.04 ARM64 rootfs，因此此阶段 APK 不是可直接使用的完整 CodeArts 客户端。**
+- Android Kotlin WebView 壳，WebView 仅允许访问本机 loopback 服务；外部 HTTPS 链接交给系统浏览器。
+- 首次启动按需下载并 SHA-256 校验 Android/Bionic ARM64 PRoot（含 loader）和 Canonical Ubuntu 24.04 ARM64 rootfs。
+- 自动把官方 CodeArts CLI bootstrap 脚本放入 Ubuntu，并通过 PRoot 执行华为云官方安装脚本。
+- 自动检查 CLI 可执行文件，初始化成功后启动 `codearts serve --hostname 127.0.0.1 --port 4096`。
+- 前台服务维持本机 Web 服务；为每次服务会话生成临时认证凭据，并在日志中脱敏。
+- 根据 Android 当前网络更新 Ubuntu 的 DNS 配置。
+
+## 首次启动要求
+
+PRoot、Ubuntu rootfs 和 CodeArts CLI 不嵌入 APK。首次运行需要可用网络，并下载运行时与官方 CLI 安装文件；Ubuntu rootfs 解压也需要额外存储空间。安装期间请保持应用在前台。若网络中断或安装失败，再次点击“重新检测并启动”会跳过已校验完成的组件，继续缺失部分。
+
+官方 CLI 安装和运行要求以华为云文档为准；本工程使用 Ubuntu 24.04 ARM64。用户仍需完成自己的华为云账号授权。
 
 ## 构建
 
@@ -26,17 +34,10 @@ gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
 
 ## GitHub Actions
 
-推送到 main、创建 PR 或手动运行 Android APK Build workflow，都会执行验证、单元测试和 Debug APK 构建。成功后在仓库 Releases 下载 APK。Actions artifact 存储配额可能不足，因此本项目将 APK 发布为私有仓库的 prerelease 资产。
+推送到 main、创建 PR 或手动运行 Android APK Build workflow，都会执行源码验证、单元测试和 Debug APK 构建。main 分支构建成功后，会将 APK 发布为私有仓库 prerelease 资产。
 
-## 本地服务
+最新 APK：仓库 **Releases** 页面中的最新 `CodeArtsAndroid Debug APK` prerelease。
 
-```bash
-codearts serve --hostname 127.0.0.1 --port 4096
-```
+## 本地服务安全
 
-服务仅绑定 loopback。请勿向局域网或公网暴露。
-
-
-## Download a cloud-built APK
-
-Open the repository's **Releases** page and download `app-debug.apk` from the newest `CodeArtsAndroid Debug APK` prerelease. Pull-request builds compile but do not publish a release. Release publication requires `contents: write` for the repository's GitHub Actions token.
+服务只绑定 `127.0.0.1`，不启用 mDNS，也不绑定局域网或公网。请勿把本地服务地址通过反向代理或端口转发暴露到公网。PRoot 的 fake-root 不是 Android 内核安全边界。
