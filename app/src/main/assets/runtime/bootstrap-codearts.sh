@@ -16,7 +16,7 @@ esac
 
 export HOME=/root DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends bash ca-certificates curl file tar
+apt-get install -y --no-install-recommends bash ca-certificates curl file tar unzip xz-utils
 installer="$(mktemp)"
 trap 'rm -f "$installer"' EXIT
 curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 "$INSTALLER_URL" --output "$installer"
