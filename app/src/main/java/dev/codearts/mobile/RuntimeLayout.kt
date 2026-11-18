@@ -7,6 +7,7 @@ object RuntimeLayout {
     data class Paths(
         val runtimeDir: File,
         val proot: File,
+        val prootLoader: File,
         val rootfs: File,
         val workspace: File,
         val launcher: File,
@@ -21,6 +22,7 @@ object RuntimeLayout {
         return Paths(
             runtimeDir = runtime,
             proot = File(runtime, "bin/proot"),
+            prootLoader = File(runtime, "bin/loader"),
             rootfs = File(runtime, "rootfs"),
             workspace = File(context.filesDir, "workspaces/default"),
             launcher = File(runtime, "start-codearts.sh"),
@@ -58,8 +60,10 @@ object RuntimeLayout {
     }
 
     fun missingRequirements(paths: Paths): List<String> = buildList {
-        if (!paths.proot.isFile || !paths.proot.canExecute()) {
-            add("PRoot Android ARM64：${paths.proot.path}")
+        if (!paths.proot.isFile || !paths.proot.canExecute() ||
+            !paths.prootLoader.isFile || !paths.prootLoader.canExecute()
+        ) {
+            add("PRoot Android ARM64（包含 loader）：${paths.proot.parent}")
         }
         if (!File(paths.rootfs, "etc/os-release").isFile) {
             add("Ubuntu 24.04 ARM64 rootfs：${paths.rootfs.path}")
