@@ -1,6 +1,6 @@
 # CodeArtsAndroid
 
-独立 Android 容器工程：**PRoot + Debian/Ubuntu ARM64 + 华为云官方 CodeArts CLI serve + Android WebView**。
+独立 Android 容器工程：**PRoot + Ubuntu 24.04 ARM64 + 华为云官方 CodeArts CLI serve + Android WebView**。
 
 主界面不是终端。App 在后台启动本机 `codearts serve`，WebView 加载 `http://127.0.0.1:4096/`。
 
@@ -11,9 +11,9 @@
 - 本地服务端口就绪检测
 - WebView 本机地址限制、文件选择器
 - 本地服务认证凭据管理
-- CLI 启动及首次安装脚本
+- CLI 启动及首次安装脚本\n- PRoot 与 Ubuntu 24.04 ARM64 自动下载、校验、解压
 
-**重要：当前源码尚未集成 PRoot 二进制和 Debian/Ubuntu rootfs，因此此阶段 APK 不是可直接使用的完整 CodeArts 客户端。**
+**重要：当前源码尚未集成 PRoot 二进制和 Ubuntu 24.04 ARM64 rootfs，因此此阶段 APK 不是可直接使用的完整 CodeArts 客户端。**
 
 ## 构建
 

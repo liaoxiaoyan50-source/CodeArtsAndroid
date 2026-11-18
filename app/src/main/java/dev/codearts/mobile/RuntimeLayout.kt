@@ -43,7 +43,7 @@ object RuntimeLayout {
 
     fun missingRequirements(p: Paths): List<String> = buildList {
         if (!p.proot.isFile || !p.proot.canExecute()) add("PRoot Android ARM64：${p.proot.path}")
-        if (!File(p.rootfs, "etc/os-release").isFile) add("Debian 12 / Ubuntu 24.04 ARM64 rootfs：${p.rootfs.path}")
+        if (!File(p.rootfs, "etc/os-release").isFile) add("Ubuntu 24.04 ARM64 rootfs：${p.rootfs.path}")
         val cli = File(p.rootfs, "root/.codeartsdoer/installers/codearts")
         if (!cli.isFile || !cli.canExecute()) add("官方 CodeArts CLI：${cli.path}")
     }
