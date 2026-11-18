@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var statusMessage: TextView
     private lateinit var retryButton: Button
     private val polling = AtomicBoolean(false)
+    private val installing = AtomicBoolean(false)
     private var fileChooserCallback: android.webkit.ValueCallback<Array<Uri>>? = null
 
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -170,11 +171,15 @@ class MainActivity : ComponentActivity() {
         if (polling.get()) return
         val paths = RuntimeLayout.ensureDirectories(this)
         val missing = RuntimeLayout.missingRequirements(paths)
+        val runtimeMissing = missing.any { it.startsWith("PRoot Android ARM64") || it.startsWith("Ubuntu 24.04 ARM64") }
+        if (runtimeMissing) {
+            installRuntime(paths)
+            return
+        }
         if (missing.isNotEmpty()) {
             showStatus(
-                "本地运行环境尚未安装",
-                "需要安装 PRoot ARM64、Debian/Ubuntu ARM64 和官方 CodeArts CLI。\n\n" +
-                    missing.joinToString("\n") + "\n\n运行时自动初始化仍在开发中。",
+                "Ubuntu 运行时已安装，CodeArts CLI 尚未就绪",
+                missing.joinToString("\n") + "\n\n下一步将完成官方 CLI 初始化。",
             )
             return
         }
@@ -218,6 +223,34 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }, "codearts-server-readiness").start()
+    }
+
+    private fun installRuntime(paths: RuntimeLayout.Paths) {
+        if (!installing.compareAndSet(false, true)) return
+        retryButton.isEnabled = false
+        showStatus("正在初始化 Ubuntu 24.04 ARM64", "正在下载并校验 PRoot 和 Ubuntu 官方 rootfs。约需下载 30 MB，解压需要更多存储空间。请保持应用打开。")
+        Thread({
+            try {
+                RuntimeInstaller(this).install { message ->
+                    runOnUiThread { statusMessage.text = message }
+                }
+                runOnUiThread {
+                    installing.set(false)
+                    retryButton.isEnabled = true
+                    val remaining = RuntimeLayout.missingRequirements(paths)
+                    showStatus(
+                        if (remaining.isEmpty()) "Ubuntu 运行时安装完成" else "运行时安装完成，尚有组件未就绪",
+                        remaining.joinToString("\n").ifBlank { "PRoot 和 Ubuntu 24.04 ARM64 已安装。请重新检测启动。" },
+                    )
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    installing.set(false)
+                    retryButton.isEnabled = true
+                    showStatus("Ubuntu 运行时安装失败", error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }, "codearts-runtime-installer").start()
     }
 
     private fun checkLocalPort(): Boolean = try {

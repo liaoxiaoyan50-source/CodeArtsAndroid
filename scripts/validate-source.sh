@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 bash -n "$ROOT/app/src/main/assets/runtime/start-codearts.sh"
-bash -n "$ROOT/app/src/main/assets/runtime/bootstrap-codearts.sh"
+bash -n "$ROOT/app/src/main/assets/runtime/bootstrap-codearts.sh"\nbash -n "$ROOT/app/src/main/assets/runtime/install-ubuntu.sh"
 bash -n "$ROOT/scripts/test-start-codearts.sh"
 bash -n "$ROOT/scripts/test-github-actions.sh"
 "$ROOT/scripts/test-start-codearts.sh"

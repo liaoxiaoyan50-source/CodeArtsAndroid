@@ -18,7 +18,7 @@ object RuntimeLayout {
         val runtime = File(context.filesDir, "runtime")
         return Paths(
             runtimeDir = runtime,
-            proot = File(context.applicationInfo.nativeLibraryDir, "libproot.so"),
+            proot = File(runtime, "bin/proot"),
             rootfs = File(runtime, "rootfs"),
             workspace = File(context.filesDir, "workspaces/default"),
             launcher = File(runtime, "start-codearts.sh"),
