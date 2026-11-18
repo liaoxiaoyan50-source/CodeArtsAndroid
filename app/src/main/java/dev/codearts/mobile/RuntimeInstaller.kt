@@ -338,9 +338,8 @@ class RuntimeInstaller(private val context: Context) {
 /** Keep the PRoot guest's resolver in sync with the Android network. */
 object GuestNetworkConfig {
     fun refresh(context: Context, rootfs: File) {
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val activeNetwork = connectivity?.activeNetwork
-        val linkProperties = activeNetwork?.let(connectivity::getLinkProperties)
+        val linkProperties = context.getSystemService(ConnectivityManager::class.java)
+            ?.let { manager -> manager.activeNetwork?.let(manager::getLinkProperties) }
         val detectedServers = linkProperties?.dnsServers.orEmpty()
             .filterNot { it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress }
             .mapNotNull { it.hostAddress?.substringBefore('%') }
