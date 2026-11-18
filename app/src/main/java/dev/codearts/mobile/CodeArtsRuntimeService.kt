@@ -56,6 +56,7 @@ class CodeArtsRuntimeService : Service() {
                 .redirectErrorStream(true)
             builder.environment().apply {
                 put("PROOT_BIN", paths.proot.absolutePath)
+                put("PROOT_LOADER", paths.prootLoader.absolutePath)
                 put("ROOTFS_DIR", paths.rootfs.absolutePath)
                 put("WORKSPACE_DIR", paths.workspace.absolutePath)
                 put("PROOT_TMP_DIR", paths.prootTmp.absolutePath)
