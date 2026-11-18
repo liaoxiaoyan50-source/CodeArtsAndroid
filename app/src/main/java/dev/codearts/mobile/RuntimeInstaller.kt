@@ -29,9 +29,9 @@ class RuntimeInstaller(private val context: Context) {
             mkdirs()
         }
 
-        paths.installLog.writeText("CodeArtsAndroid runtime setup started\\n", Charsets.UTF_8)
+        paths.installLog.writeText("CodeArtsAndroid runtime setup started\n", Charsets.UTF_8)
         val report: (String) -> Unit = { message ->
-            paths.installLog.appendText(message + "\\n", Charsets.UTF_8)
+            paths.installLog.appendText(message + "\n", Charsets.UTF_8)
             progress(message)
         }
 
