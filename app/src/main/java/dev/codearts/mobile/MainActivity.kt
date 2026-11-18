@@ -171,16 +171,15 @@ class MainActivity : ComponentActivity() {
         if (polling.get()) return
         val paths = RuntimeLayout.ensureDirectories(this)
         val missing = RuntimeLayout.missingRequirements(paths)
-        val runtimeMissing = missing.any { it.startsWith("PRoot Android ARM64") || it.startsWith("Ubuntu 24.04 ARM64") }
-        if (runtimeMissing) {
+        if (missing.isNotEmpty()) {
             installRuntime(paths)
             return
         }
-        if (missing.isNotEmpty()) {
-            showStatus(
-                "Ubuntu 运行时已安装，CodeArts CLI 尚未就绪",
-                missing.joinToString("\n") + "\n\n下一步将完成官方 CLI 初始化。",
-            )
+
+        try {
+            GuestNetworkConfig.refresh(this, paths.rootfs)
+        } catch (error: Exception) {
+            showStatus("无法配置 Ubuntu 网络", error.message ?: error.javaClass.simpleName)
             return
         }
 
@@ -228,7 +227,10 @@ class MainActivity : ComponentActivity() {
     private fun installRuntime(paths: RuntimeLayout.Paths) {
         if (!installing.compareAndSet(false, true)) return
         retryButton.isEnabled = false
-        showStatus("正在初始化 Ubuntu 24.04 ARM64", "正在下载并校验 PRoot 和 Ubuntu 官方 rootfs。约需下载 30 MB，解压需要更多存储空间。请保持应用打开。")
+        showStatus(
+            "正在准备 CodeArts 本地运行环境",
+            "将检查并安装 Android ARM64 PRoot、Ubuntu 24.04 ARM64，以及华为云官方 CodeArts CLI。首次初始化需要下载和解压运行时，请保持应用打开。",
+        )
         Thread({
             try {
                 RuntimeInstaller(this).install { message ->
@@ -238,10 +240,15 @@ class MainActivity : ComponentActivity() {
                     installing.set(false)
                     retryButton.isEnabled = true
                     val remaining = RuntimeLayout.missingRequirements(paths)
-                    showStatus(
-                        if (remaining.isEmpty()) "Ubuntu 运行时安装完成" else "运行时安装完成，尚有组件未就绪",
-                        remaining.joinToString("\n").ifBlank { "PRoot 和 Ubuntu 24.04 ARM64 已安装。请重新检测启动。" },
-                    )
+                    if (remaining.isEmpty()) {
+                        showStatus("CodeArts 运行环境已就绪", "正在启动本机 Web 管理服务…")
+                        beginStartup()
+                    } else {
+                        showStatus(
+                            "运行环境尚未完全就绪",
+                            remaining.joinToString("\n") + "\n\n修复网络或存储问题后，可以重新检测并继续安装。",
+                        )
+                    }
                 }
             } catch (error: Exception) {
                 runOnUiThread {
