@@ -9,7 +9,8 @@ import org.json.JSONObject
 
 /**
  * CodeArts documents settings.json's "enabled" flag as its restricted-use/workspace-trust
- * mode. A missing file defaults to false. Changing it is an explicit user trust decision.
+ * mode. A missing file is treated as unconfigured because the headless server cannot answer
+ * the interactive trust prompt. Changing the flag requires an explicit user trust decision.
  */
 internal object CodeArtsWorkspaceTrustSettings {
     fun settingsFile(rootfs: File): File =
