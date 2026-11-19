@@ -118,10 +118,23 @@ class CodeArtsRuntimeService : Service() {
             val child = builder.start()
             process = child
             RuntimeStatus.startedAtMillis = System.currentTimeMillis()
-            consumeOutput(child, paths.log, username, password, cliCredentials.accessKey, cliCredentials.secretKey)
+            val outputReader = consumeOutput(
+                child,
+                paths.log,
+                username,
+                password,
+                cliCredentials.accessKey,
+                cliCredentials.secretKey,
+            )
             watcher.execute {
                 val exitCode = runCatching { child.waitFor() }.getOrDefault(-1)
+                runCatching { outputReader.join(5_000) }
                 if (!stopping.get()) {
+                    appendPostExitDiagnostics(
+                        logFile = paths.log,
+                        rootfs = paths.rootfs,
+                        secrets = listOf(password, username, cliCredentials.accessKey, cliCredentials.secretKey),
+                    )
                     RuntimeStatus.lastExitCode = exitCode
                     RuntimeStatus.lastError = "CodeArts 服务已退出（exit=$exitCode），请查看应用日志。"
                     ServerSession.clear()
@@ -135,8 +148,15 @@ class CodeArtsRuntimeService : Service() {
         }
     }
 
-    private fun consumeOutput(child: Process, logFile: java.io.File, username: String, password: String, accessKey: String, secretKey: String) {
-        Thread({
+    private fun consumeOutput(
+        child: Process,
+        logFile: java.io.File,
+        username: String,
+        password: String,
+        accessKey: String,
+        secretKey: String,
+    ): Thread {
+        return Thread({
             runCatching {
                 logFile.parentFile?.mkdirs()
                 OutputStreamWriter(FileOutputStream(logFile, true), Charsets.UTF_8).buffered().use { writer ->
@@ -149,7 +169,52 @@ class CodeArtsRuntimeService : Service() {
                     }
                 }
             }
-        }, "codearts-log-reader").apply { isDaemon = true }.start()
+        }, "codearts-log-reader").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    /**
+     * The Android-side settings check cannot prove which HOME the nested CodeArts kernel
+     * actually reads. Attach the effective post-exit flag and the newest internal kernel log
+     * to the user-visible service log so the next report contains the real failure context.
+     */
+    private fun appendPostExitDiagnostics(
+        logFile: java.io.File,
+        rootfs: java.io.File,
+        secrets: List<String>,
+    ) {
+        runCatching {
+            val settingsFile = java.io.File(rootfs, "root/.codeartsdoer/cli-data/settings.json")
+            val kernelLogDir = java.io.File(rootfs, "root/.codeartsdoer/cli-data/log")
+            val latestKernelLog = kernelLogDir.listFiles()
+                .orEmpty()
+                .filter { it.isFile && it.name.startsWith("kernel-codeartsdoer-incognito") && it.extension == "log" }
+                .maxByOrNull { it.lastModified() }
+
+            OutputStreamWriter(FileOutputStream(logFile, true), Charsets.UTF_8).buffered().use { writer ->
+                writer.newLine()
+                writer.appendLine("=== Post-exit CodeArts diagnostics ===")
+                writer.appendLine("Host-visible settings file: ${settingsFile.absolutePath}")
+                val enabled = runCatching {
+                    CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settingsFile)
+                }.getOrNull()
+                writer.appendLine("Host-visible restricted mode enabled after exit: ${enabled ?: "unavailable"}")
+
+                if (latestKernelLog == null) {
+                    writer.appendLine("No kernel-codeartsdoer-incognito log file found.")
+                } else {
+                    writer.appendLine("Latest internal kernel log: ${latestKernelLog.name}")
+                    writer.appendLine("--- last 180 kernel log lines (credentials redacted) ---")
+                    val tail = latestKernelLog.readLines(Charsets.UTF_8).takeLast(180)
+                    tail.forEach { line ->
+                        writer.appendLine(CredentialLogRedactor.redact(line, secrets))
+                    }
+                    writer.appendLine("--- end kernel log ---")
+                }
+            }
+        }
     }
 
     private fun stopRuntime(clearError: Boolean = true) {
