@@ -1,8 +1,11 @@
 package dev.codearts.mobile
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
@@ -18,10 +21,13 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
@@ -33,9 +39,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var statusPanel: LinearLayout
     private lateinit var statusTitle: TextView
     private lateinit var statusMessage: TextView
+    private lateinit var logText: TextView
+    private lateinit var logScroll: ScrollView
     private lateinit var retryButton: Button
     private val polling = AtomicBoolean(false)
     private val installing = AtomicBoolean(false)
+    private val liveLog = RuntimeLogBuffer(MAX_VISIBLE_LOG_LINES)
     private var fileChooserCallback: android.webkit.ValueCallback<Array<Uri>>? = null
 
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -61,14 +70,15 @@ class MainActivity : ComponentActivity() {
             isIndeterminate = true
             visibility = View.GONE
         }
+
         statusPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(28), dp(28), dp(28), dp(28))
+            gravity = Gravity.TOP
+            setPadding(dp(20), dp(28), dp(20), dp(20))
         }
         statusTitle = TextView(this).apply {
             text = "正在检查本地运行环境"
-            textSize = 20f
+            textSize = 21f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
@@ -76,19 +86,67 @@ class MainActivity : ComponentActivity() {
             textSize = 14f
             setTextColor(Color.rgb(203, 213, 225))
             gravity = Gravity.CENTER
-            setPadding(0, dp(16), 0, dp(20))
+            setPadding(0, dp(10), 0, dp(14))
         }
+
+        val logHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val logTitle = TextView(this).apply {
+            text = "初始化实时日志"
+            textSize = 13f
+            setTextColor(Color.rgb(226, 232, 240))
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val copyButton = TextView(this).apply {
+            text = "复制全部日志"
+            textSize = 12f
+            setTextColor(Color.rgb(147, 197, 253))
+            setPadding(dp(12), dp(8), dp(4), dp(8))
+            setOnClickListener { copyRuntimeLogs() }
+        }
+        logHeader.addView(logTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        logHeader.addView(copyButton, LinearLayout.LayoutParams(-2, -2))
+
+        logText = TextView(this).apply {
+            text = "等待初始化输出…"
+            textSize = 11f
+            setTextColor(Color.rgb(203, 213, 225))
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }
+        logScroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setBackgroundColor(Color.rgb(8, 13, 24))
+            addView(logText, ScrollView.LayoutParams(-1, -2))
+        }
+
         retryButton = Button(this).apply {
             text = "重新检测并启动"
             setOnClickListener { beginStartup() }
         }
+
         statusPanel.addView(statusTitle, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(statusMessage, LinearLayout.LayoutParams(-1, -2))
+        statusPanel.addView(logHeader, LinearLayout.LayoutParams(-1, -2))
+        statusPanel.addView(
+            logScroll,
+            LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(12)
+            },
+        )
         statusPanel.addView(retryButton, LinearLayout.LayoutParams(-1, -2))
+
         root.addView(webView, FrameLayout.LayoutParams(-1, -1))
         root.addView(statusPanel, FrameLayout.LayoutParams(-1, -1))
         root.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP))
         setContentView(root)
+        appendLog("CodeArtsAndroid 已启动，正在检查 PRoot / Ubuntu / CodeArts CLI。")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -140,7 +198,10 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                if (request.isForMainFrame) showStatus("本地 Web 页面加载失败", "${error.description}\n请检查 CodeArts 服务日志并重试。")
+                if (request.isForMainFrame) {
+                    showStatus("本地 Web 页面加载失败", "${error.description}\n请查看下方日志并重试。")
+                    appendLog("WEBVIEW ERROR: ${error.description}")
+                }
             }
         }
 
@@ -168,7 +229,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun beginStartup() {
-        if (polling.get()) return
+        if (polling.get() || installing.get()) return
         val paths = RuntimeLayout.ensureDirectories(this)
         val missing = RuntimeLayout.missingRequirements(paths)
         if (missing.isNotEmpty()) {
@@ -178,15 +239,19 @@ class MainActivity : ComponentActivity() {
 
         try {
             GuestNetworkConfig.refresh(this, paths.rootfs)
+            appendLog("Ubuntu DNS 配置已刷新。")
         } catch (error: Exception) {
             showStatus("无法配置 Ubuntu 网络", error.message ?: error.javaClass.simpleName)
+            appendLog("NETWORK ERROR: ${error.javaClass.simpleName}: ${error.message}")
             return
         }
 
         polling.set(true)
         RuntimeStatus.lastError = null
         RuntimeStatus.lastExitCode = null
-        showStatus("正在启动 CodeArts 本地服务", "首次启动可能需要一些时间，请保持应用打开。")
+        showStatus("正在启动 CodeArts 本地服务", "正在通过 PRoot 启动 codearts serve，等待本机 Web 服务就绪。")
+        appendLog("正在启动 codearts serve…")
+        progress.visibility = View.VISIBLE
         try {
             ContextCompat.startForegroundService(
                 this,
@@ -194,7 +259,9 @@ class MainActivity : ComponentActivity() {
             )
         } catch (error: Exception) {
             polling.set(false)
+            progress.visibility = View.GONE
             showStatus("无法启动后台服务", error.message ?: error.javaClass.simpleName)
+            appendLog("SERVICE ERROR: ${error.javaClass.simpleName}: ${error.message}")
             return
         }
 
@@ -211,7 +278,9 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 polling.set(false)
+                progress.visibility = View.GONE
                 if (connected) {
+                    appendLog("CodeArts Web 服务已在 127.0.0.1:4096 监听，正在打开管理页面。")
                     statusPanel.visibility = View.GONE
                     webView.visibility = View.VISIBLE
                     webView.loadUrl(SERVER_URL)
@@ -219,6 +288,8 @@ class MainActivity : ComponentActivity() {
                     val detail = RuntimeStatus.lastError
                         ?: "120 秒内未检测到 127.0.0.1:4096。日志：${paths.log.absolutePath}"
                     showStatus("CodeArts 服务未就绪", detail)
+                    appendLog("SERVICE NOT READY: $detail")
+                    appendFileTail(paths.log, "CodeArts 服务日志")
                 }
             }
         }, "codearts-server-readiness").start()
@@ -227,39 +298,87 @@ class MainActivity : ComponentActivity() {
     private fun installRuntime(paths: RuntimeLayout.Paths) {
         if (!installing.compareAndSet(false, true)) return
         retryButton.isEnabled = false
+        liveLog.replace("")
+        logText.text = ""
         showStatus(
             "正在准备 CodeArts 本地运行环境",
-            "将检查并安装 Android ARM64 PRoot、Ubuntu 24.04 ARM64，以及华为云官方 CodeArts CLI。首次初始化需要下载和解压运行时，请保持应用打开。",
+            "安装阶段和官方 CLI 输出会实时显示在下方。发生错误时，点击“复制全部日志”即可发送完整诊断信息。",
         )
+        progress.visibility = View.VISIBLE
+        appendLog("========== 开始初始化 ==========")
         Thread({
             try {
                 RuntimeInstaller(this).install { message ->
-                    runOnUiThread { statusMessage.text = message }
+                    runOnUiThread {
+                        statusMessage.text = message
+                        appendLog(message)
+                    }
                 }
                 runOnUiThread {
                     installing.set(false)
                     retryButton.isEnabled = true
+                    progress.visibility = View.GONE
                     val remaining = RuntimeLayout.missingRequirements(paths)
                     if (remaining.isEmpty()) {
+                        appendLog("========== 初始化完成 ==========")
                         showStatus("CodeArts 运行环境已就绪", "正在启动本机 Web 管理服务…")
                         beginStartup()
                     } else {
                         showStatus(
                             "运行环境尚未完全就绪",
-                            remaining.joinToString("\n") + "\n\n修复网络或存储问题后，可以重新检测并继续安装。",
+                            remaining.joinToString("\n") + "\n\n修复问题后可以重新检测并继续安装。",
                         )
+                        appendLog("仍缺少组件：${remaining.joinToString("；")}")
                     }
                 }
             } catch (error: Exception) {
                 runOnUiThread {
                     installing.set(false)
                     retryButton.isEnabled = true
+                    progress.visibility = View.GONE
                     val detail = (error.message ?: error.javaClass.simpleName) +
-                        "\n\n详细安装输出：${paths.installLog.absolutePath}"
+                        "\n\n完整输出已载入下方日志。"
                     showStatus("CodeArts 环境初始化失败", detail)
+                    appendFileTail(paths.installLog, "安装日志")
+                    appendLog("INSTALLATION FAILED: ${error.javaClass.name}: ${error.message}")
                 }
             }
         }, "codearts-runtime-installer").start()
+    }
+
+    private fun appendLog(line: String) {
+        liveLog.append(line)
+        logText.text = liveLog.snapshot().ifBlank { "等待初始化输出…" }
+        logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun appendFileTail(file: File, heading: String) {
+        if (!file.isFile) {
+            appendLog("$heading：文件不存在（${file.absolutePath}）")
+            return
+        }
+        runCatching {
+            val content = file.readText(Charsets.UTF_8)
+            liveLog.replace(content)
+            logText.text = liveLog.snapshot().ifBlank { "$heading：暂无输出" }
+            logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+        }.onFailure {
+            appendLog("$heading读取失败：${it.message}")
+        }
+    }
+
+    private fun copyRuntimeLogs() {
+        val paths = RuntimeLayout.from(this)
+        val text = buildString {
+            appendLine("=== Runtime installation log ===")
+            if (paths.installLog.isFile) appendLine(paths.installLog.readText(Charsets.UTF_8))
+            appendLine()
+            appendLine("=== CodeArts service log ===")
+            if (paths.log.isFile) appendLine(paths.log.readText(Charsets.UTF_8))
+        }
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("CodeArts runtime logs", text))
+        Toast.makeText(this, "完整日志已复制，可以直接粘贴发送", Toast.LENGTH_SHORT).show()
     }
 
     private fun checkLocalPort(): Boolean = try {
@@ -275,7 +394,6 @@ class MainActivity : ComponentActivity() {
         statusPanel.visibility = View.VISIBLE
         retryButton.visibility = View.VISIBLE
         webView.visibility = View.GONE
-        progress.visibility = View.GONE
     }
 
     private fun isLocalServer(uri: Uri): Boolean =
@@ -304,5 +422,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val SERVER_URL = "http://127.0.0.1:4096/"
         private const val SERVER_PORT = 4096
+        private const val MAX_VISIBLE_LOG_LINES = 260
     }
 }
