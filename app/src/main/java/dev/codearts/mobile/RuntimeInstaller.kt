@@ -141,7 +141,15 @@ class RuntimeInstaller(private val context: Context) {
             "官方 CodeArts CLI 初始化脚本缺失：${paths.bootstrapScript.path}"
         }
 
-        progress("正在通过 PRoot 进入 Ubuntu，安装华为云官方 CodeArts CLI…")
+        val nativeLibraryDir = File(context.applicationInfo.nativeLibraryDir).canonicalFile
+        check(paths.prootLoader.isFile && paths.prootLoader.canExecute()) {
+            "APK 未包含可执行的 PRoot guest loader：${paths.prootLoader.path}。请重新安装包含 libproot-loader.so 的 APK。"
+        }
+        check(paths.prootLoader.canonicalFile.parentFile == nativeLibraryDir) {
+            "PRoot guest loader 必须位于 APK nativeLibraryDir：${nativeLibraryDir.path}"
+        }
+        progress("Android PRoot guest loader：${paths.prootLoader.absolutePath}")
+        progress("正在通过 Android linker64 启动 PRoot，并使用 nativeLibraryDir loader 执行 Ubuntu ELF…")
         val process = ProcessBuilder("/system/bin/sh", paths.bootstrapLauncher.absolutePath)
             .redirectErrorStream(true)
             .apply {
