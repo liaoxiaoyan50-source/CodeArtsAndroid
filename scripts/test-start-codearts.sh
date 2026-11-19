@@ -6,9 +6,9 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-mkdir -p "$TMP/rootfs/root/.codeartsdoer/installers" "$TMP/rootfs/etc" "$TMP/workspace" "$TMP/bin"
-touch "$TMP/bin/loader"
-chmod +x "$TMP/bin/loader"
+mkdir -p "$TMP/rootfs/root/.codeartsdoer/installers" "$TMP/rootfs/etc" "$TMP/workspace" "$TMP/bin" "$TMP/native-lib"
+touch "$TMP/native-lib/libproot-loader.so"
+chmod +x "$TMP/native-lib/libproot-loader.so"
 printf 'ID=debian\nVERSION_ID=12\n' > "$TMP/rootfs/etc/os-release"
 touch "$TMP/rootfs/root/.codeartsdoer/installers/codearts"
 chmod +x "$TMP/rootfs/root/.codeartsdoer/installers/codearts"
