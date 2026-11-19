@@ -41,7 +41,7 @@ grep -Fq 'settings_file=$SETTINGS_FILE' "$TMP/rootfs/tmp/codearts-serve-entrypoi
 grep -Fq 'exec "$HOME/.codeartsdoer/installers/codearts" serve' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "official CLI must be exec'd after preflight"
 contains /bin/bash || fail "guest diagnostics entrypoint must run inside Ubuntu bash"
 contains /tmp/codearts-serve-entrypoint.sh || fail "guest entrypoint path missing"
-contains serve || fail "CLI serve subcommand is in guest entrypoint"
+grep -Fq 'serve --hostname 127.0.0.1 --port 4096' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "CLI serve args missing from guest entrypoint"
 contains --hostname || fail "hostname option missing"
 contains 127.0.0.1 || fail "must bind to loopback only"
 contains --port || fail "port option missing"
@@ -51,6 +51,7 @@ contains "$TMP/workspace:/workspace" || fail "workspace bind mount missing"
 ! grep -Fq -- "0.0.0.0" "$PROOT_ARGS_FILE" || fail "wildcard bind forbidden"
 [[ "$(cat "$PROOT_USERNAME_FILE")" == "$CODEARTS_SERVER_USERNAME" ]] || fail "username not inherited"
 [[ "$(cat "$PROOT_PASSWORD_FILE")" == "$CODEARTS_SERVER_PASSWORD" ]] || fail "password not inherited"
+[[ "$(cat "$PROOT_HOST_ENV_FILE")" == "$HOME|$USERPROFILE|$USER|$LOGNAME" ]] || fail "host identity variables not exported"
 echo "PASS: server starts on loopback, maps workspace and receives session credentials"
 
 if PROOT_BIN="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot should fail"; fi
