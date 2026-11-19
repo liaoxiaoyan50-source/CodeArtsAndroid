@@ -75,7 +75,7 @@ class CodeArtsRuntimeService : Service() {
             val child = builder.start()
             process = child
             RuntimeStatus.startedAtMillis = System.currentTimeMillis()
-            consumeOutput(child, paths.log, username, password)
+            consumeOutput(child, paths.log, username, password, cliCredentials.accessKey, cliCredentials.secretKey)
             watcher.execute {
                 val exitCode = runCatching { child.waitFor() }.getOrDefault(-1)
                 if (!stopping.get()) {
@@ -92,14 +92,14 @@ class CodeArtsRuntimeService : Service() {
         }
     }
 
-    private fun consumeOutput(child: Process, logFile: java.io.File, username: String, password: String) {
+    private fun consumeOutput(child: Process, logFile: java.io.File, username: String, password: String, accessKey: String, secretKey: String) {
         Thread({
             runCatching {
                 logFile.parentFile?.mkdirs()
                 OutputStreamWriter(FileOutputStream(logFile, true), Charsets.UTF_8).buffered().use { writer ->
                     child.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                         lines.forEach { line ->
-                            writer.write(line.replace(password, "<redacted>").replace(username, "<redacted>"))
+                            writer.write(CredentialLogRedactor.redact(line, listOf(password, username, accessKey, secretKey)))
                             writer.newLine()
                             writer.flush()
                         }
