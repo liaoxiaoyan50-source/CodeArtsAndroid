@@ -19,6 +19,14 @@ printf '%s\n' "$CODEARTS_SERVER_USERNAME" > "$PROOT_USERNAME_FILE"
 printf '%s\n' "$CODEARTS_SERVER_PASSWORD" > "$PROOT_PASSWORD_FILE"
 STUB
 chmod +x "$TMP/bin/proot"
+cat > "$TMP/bin/linker64" <<'STUB'
+#!/usr/bin/env bash
+target="$1"
+shift
+exec "$target" "$@"
+STUB
+chmod +x "$TMP/bin/linker64"
+export SYSTEM_LINKER64="$TMP/bin/linker64"
 export PROOT_ARGS_FILE="$TMP/args" PROOT_USERNAME_FILE="$TMP/username" PROOT_PASSWORD_FILE="$TMP/password"
 export PROOT_BIN="$TMP/bin/proot" PROOT_LOADER="$TMP/bin/loader" ROOTFS_DIR="$TMP/rootfs" WORKSPACE_DIR="$TMP/workspace"
 export CODEARTS_SERVER_USERNAME=mobile-test-user CODEARTS_SERVER_PASSWORD=mobile-test-password
@@ -38,6 +46,7 @@ contains "$TMP/workspace:/workspace" || fail "workspace bind mount missing"
 echo "PASS: server starts on loopback, maps workspace and receives session credentials"
 
 if PROOT_BIN="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot should fail"; fi
+if SYSTEM_LINKER64="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing system linker should fail"; fi
 if PROOT_LOADER="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot loader should fail"; fi
 if env -u CODEARTS_SERVER_PASSWORD /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing password should fail"; fi
 mv "$TMP/rootfs/root/.codeartsdoer/installers/codearts" "$TMP/codearts.saved"
