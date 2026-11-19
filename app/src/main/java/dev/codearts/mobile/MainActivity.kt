@@ -19,12 +19,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -43,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var logText: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var retryButton: Button
+    private lateinit var credentialButton: Button
     private val polling = AtomicBoolean(false)
     private val installing = AtomicBoolean(false)
     private val liveLog = RuntimeLogBuffer(MAX_VISIBLE_LOG_LINES)
@@ -126,6 +129,10 @@ class MainActivity : ComponentActivity() {
             addView(logText, ViewGroup.LayoutParams(-1, -2))
         }
 
+        credentialButton = Button(this).apply {
+            text = "配置 / 更新 CodeArts AK、SK"
+            setOnClickListener { showCredentialDialog() }
+        }
         retryButton = Button(this).apply {
             text = "重新检测并启动"
             setOnClickListener { beginStartup() }
@@ -134,6 +141,7 @@ class MainActivity : ComponentActivity() {
         statusPanel.addView(statusTitle, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(statusMessage, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(logHeader, LinearLayout.LayoutParams(-1, -2))
+        statusPanel.addView(credentialButton, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(
             logScroll,
             LinearLayout.LayoutParams(-1, 0, 1f).apply {
@@ -247,6 +255,15 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        if (CodeArtsCredentialVault.load(this) == null) {
+            showStatus(
+                "需要配置 CodeArts 认证",
+                "CLI 已成功启动，但当前缺少 CODEARTS_CLI_AK / CODEARTS_CLI_SK。点击下方“配置 / 更新 CodeArts AK、SK”，保存后即可继续启动。",
+            )
+            appendLog("未配置 CLI AK/SK，暂停服务启动。")
+            return
+        }
+
         polling.set(true)
         RuntimeStatus.lastError = null
         RuntimeStatus.lastExitCode = null
@@ -294,6 +311,50 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }, "codearts-server-readiness").start()
+    }
+
+    private fun showCredentialDialog() {
+        val existing = CodeArtsCredentialVault.load(this)
+        val akInput = EditText(this).apply {
+            hint = "CodeArts CLI AK"
+            singleLine = true
+            setText(existing?.accessKey.orEmpty())
+        }
+        val skInput = EditText(this).apply {
+            hint = if (existing != null) "输入新的 SK（更新认证时必填）" else "CodeArts CLI SK"
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(akInput, LinearLayout.LayoutParams(-1, -2))
+            addView(skInput, LinearLayout.LayoutParams(-1, -2))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("配置华为云码道 CLI 认证")
+            .setMessage("请在华为云码道 CLI 认证页面申请 AK/SK。AK 会显示在本地表单，SK 不会回显；两项保存后使用 Android Keystore 加密存储，不写入日志。")
+            .setView(form)
+            .setNeutralButton("获取 AK/SK") { _, _ ->
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CLI_AUTH_URL)))
+                }.onFailure {
+                    Toast.makeText(this, "无法打开认证页面：${it.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("取消", null)
+            .setPositiveButton("加密保存并启动") { _, _ ->
+                val credentials = CodeArtsCredentials.create(akInput.text.toString(), skInput.text.toString())
+                if (credentials == null) {
+                    Toast.makeText(this, "AK 和 SK 都不能为空", Toast.LENGTH_LONG).show()
+                    showCredentialDialog()
+                    return@setPositiveButton
+                }
+                CodeArtsCredentialVault.save(this, credentials)
+                appendLog("CodeArts CLI AK/SK 已加密保存（日志不显示密钥值）。")
+                beginStartup()
+            }
+            .show()
     }
 
     private fun installRuntime(paths: RuntimeLayout.Paths) {
@@ -423,6 +484,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val SERVER_URL = "http://127.0.0.1:4096/"
         private const val SERVER_PORT = 4096
+        private const val CLI_AUTH_URL = "https://codearts.huaweicloud.com/portal/settings/cli-auth"
         private const val MAX_VISIBLE_LOG_LINES = 260
     }
 }
