@@ -272,8 +272,8 @@ class MainActivity : ComponentActivity() {
         }
 
         val settingsFile = CodeArtsWorkspaceTrustSettings.settingsFile(paths.rootfs)
-        val restrictedModeEnabled = try {
-            CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settingsFile)
+        val trustConfirmationRequired = try {
+            CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(settingsFile)
         } catch (error: Exception) {
             showStatus(
                 "无法读取 CodeArts 工作区信任设置",
@@ -282,13 +282,18 @@ class MainActivity : ComponentActivity() {
             appendLog("WORKSPACE TRUST CONFIG ERROR: ${error.javaClass.name}: ${error.message}")
             return
         }
-        if (restrictedModeEnabled) {
+        if (trustConfirmationRequired) {
             workspaceTrustButton.visibility = View.VISIBLE
+            val reason = if (settingsFile.exists()) {
+                "settings.json 中 enabled=true 或 enabled 字段缺失"
+            } else {
+                "settings.json 尚不存在，首次运行前必须显式初始化信任设置"
+            }
             showStatus(
                 "CodeArts 工作区尚未获信任",
-                "华为云 CLI 当前启用了受限使用模式，拒绝访问 /workspace。点击“信任此运行环境并继续”后可查看影响范围并确认。",
+                "检测到 $reason。CLI 的 serve 是无交互进程，不能在启动后弹出终端信任选项。点击“信任此运行环境并继续”后查看影响范围并确认。",
             )
-            appendLog("检测到 settings.json enabled=true；CLI 拒绝未信任的 /workspace。")
+            appendLog("工作区信任配置未就绪：$reason")
             appendLog("配置文件：${settingsFile.absolutePath}")
             return
         } else {
@@ -391,21 +396,33 @@ class MainActivity : ComponentActivity() {
     private fun showWorkspaceTrustDialog() {
         val paths = RuntimeLayout.from(this)
         val settingsFile = CodeArtsWorkspaceTrustSettings.settingsFile(paths.rootfs)
+        val currentState = if (!settingsFile.exists()) {
+            "当前 settings.json 不存在。"
+        } else {
+            val enabled = runCatching {
+                CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settingsFile)
+            }.getOrElse { error ->
+                showStatus("无法解析 CodeArts 设置文件", error.message ?: error.javaClass.simpleName)
+                return
+            }
+            "当前 settings.json 的 enabled=$enabled。"
+        }
         AlertDialog.Builder(this)
-            .setTitle("信任 CodeArts 运行环境？")
+            .setTitle("初始化并信任 CodeArts 工作区？")
             .setMessage(
-                "华为云官方 CLI 的设置文件中，enabled=true 表示开启受限使用模式；官方提供的非交互处理方式是将它改为 false。\n\n" +
-                    "请注意：这会关闭当前 Ubuntu PRoot 环境中 root 用户的 CLI 受限模式，并非只给 /workspace 添加白名单。命令执行与 Agent 工具将不再受这项受限模式拦截。\n\n" +
-                    "本 APK 当前只把应用工作目录挂载为 /workspace，并挂载运行所需的 /dev、/proc、/sys；没有直接挂载手机共享存储。但 PRoot 不是 Android 的安全隔离边界。请只在信任当前项目文件和来源时继续。\n\n" +
-                    "设置文件：${settingsFile.absolutePath}"
+                "$currentState 华为云官方 CLI 文档说明：settings.json 中 enabled=true 表示开启受限使用模式；官方提供的非交互处理方式是将它设为 false。\n\n" +
+                    "注意：这不是只给 /workspace 添加白名单，而是关闭当前 Ubuntu PRoot 环境中 root 用户的 CLI 受限使用模式。命令执行与 Agent 工具将不再受此受限模式拦截。\n\n" +
+                    "本 APK 只将应用自己的工作目录挂载为 /workspace，并挂载运行所需的 /dev、/proc、/sys；没有直接挂载手机共享存储。但 PRoot 不是 Android 安全隔离边界。请只在信任当前项目文件来源时继续。\n\n" +
+                    "确认后会在此路径显式创建或更新 settings.json，并校验 enabled=false：\n${settingsFile.absolutePath}"
             )
-            .setNegativeButton("保持受限模式", null)
-            .setPositiveButton("我信任，关闭受限模式") { _, _ ->
+            .setNegativeButton("保持安全模式", null)
+            .setPositiveButton("我信任，写入 enabled=false") { _, _ ->
                 runCatching {
                     CodeArtsWorkspaceTrustSettings.setRestrictedModeEnabled(settingsFile, false)
                 }.onSuccess {
                     workspaceTrustButton.visibility = View.GONE
-                    appendLog("用户已确认信任当前 PRoot CLI 运行环境；settings.json enabled=false。")
+                    appendLog("已显式写入并校验 settings.json enabled=false。")
+                    appendLog("配置文件：${settingsFile.absolutePath}")
                     beginStartup()
                 }.onFailure { error ->
                     showStatus("保存工作区信任设置失败", error.message ?: error.javaClass.simpleName)
