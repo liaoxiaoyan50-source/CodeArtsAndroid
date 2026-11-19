@@ -60,3 +60,16 @@ Huawei Cloud documents the CLI restricted-use flag at `/root/.codeartsdoer/cli-d
 
 
 For headless startup, an absent CodeArts CLI `settings.json` is treated as unconfigured, not as trusted. The app asks for explicit user consent, then creates the file with `enabled: false` and verifies the persisted value before starting `codearts serve`.
+
+
+## Service startup diagnostics
+
+The service launcher now exports an explicit guest identity (`HOME=/root`, `USERPROFILE=/root`, `USER=root`, `LOGNAME=root`) and prints the effective guest working directory, real path of `/workspace`, and the `settings.json` enabled value before invoking the official CLI. If the service exits, the app appends the latest `kernel-codeartsdoer-incognito` log tail to the service log, with configured credentials redacted. This is intended to distinguish an Android-side settings write from the configuration actually visible inside the PRoot guest.
+
+## Upgrade and signing behavior
+
+The previous CI used the automatically generated debug keystore from each ephemeral GitHub runner. Those keys differ between runs, so Android correctly rejected an APK signed by a different key as an update.
+
+The build now caches `~/.android/debug.keystore` under a fixed GitHub Actions cache key. The debug APK therefore keeps the same signing certificate across future successful CI runs. This is a DEBUG-only signing key and must not be reused for production distribution.
+
+Because earlier APKs were already signed with runner-specific keys, the new build uses the separate package id `dev.codearts.mobile.stable`. Install it alongside the old `dev.codearts.mobile.debug` app; **do not uninstall the old app before the new one works**. Android keeps the old app and its private data intact. The stable app starts with a fresh private runtime, so it will download its own Ubuntu/CLI and you must enter AK/SK again. Once the stable app works, you can remove the old app. Subsequent stable APKs are signed with the cached key and will install as normal in-place updates.
