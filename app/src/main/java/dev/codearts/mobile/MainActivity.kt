@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var logScroll: ScrollView
     private lateinit var retryButton: Button
     private lateinit var credentialButton: Button
+    private lateinit var workspaceTrustButton: Button
     private val polling = AtomicBoolean(false)
     private val installing = AtomicBoolean(false)
     private val liveLog = RuntimeLogBuffer(MAX_VISIBLE_LOG_LINES)
@@ -133,6 +134,11 @@ class MainActivity : ComponentActivity() {
             text = "配置 / 更新 CodeArts AK、SK"
             setOnClickListener { showCredentialDialog() }
         }
+        workspaceTrustButton = Button(this).apply {
+            text = "信任此运行环境并继续"
+            visibility = View.GONE
+            setOnClickListener { showWorkspaceTrustDialog() }
+        }
         retryButton = Button(this).apply {
             text = "重新检测并启动"
             setOnClickListener { beginStartup() }
@@ -142,6 +148,7 @@ class MainActivity : ComponentActivity() {
         statusPanel.addView(statusMessage, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(logHeader, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(credentialButton, LinearLayout.LayoutParams(-1, -2))
+        statusPanel.addView(workspaceTrustButton, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(
             logScroll,
             LinearLayout.LayoutParams(-1, 0, 1f).apply {
@@ -264,6 +271,30 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        val settingsFile = CodeArtsWorkspaceTrustSettings.settingsFile(paths.rootfs)
+        val restrictedModeEnabled = try {
+            CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settingsFile)
+        } catch (error: Exception) {
+            showStatus(
+                "无法读取 CodeArts 工作区信任设置",
+                "${error.message ?: error.javaClass.simpleName}\n请检查设置文件后重试。",
+            )
+            appendLog("WORKSPACE TRUST CONFIG ERROR: ${error.javaClass.name}: ${error.message}")
+            return
+        }
+        if (restrictedModeEnabled) {
+            workspaceTrustButton.visibility = View.VISIBLE
+            showStatus(
+                "CodeArts 工作区尚未获信任",
+                "华为云 CLI 当前启用了受限使用模式，拒绝访问 /workspace。点击“信任此运行环境并继续”后可查看影响范围并确认。",
+            )
+            appendLog("检测到 settings.json enabled=true；CLI 拒绝未信任的 /workspace。")
+            appendLog("配置文件：${settingsFile.absolutePath}")
+            return
+        } else {
+            workspaceTrustButton.visibility = View.GONE
+        }
+
         polling.set(true)
         RuntimeStatus.lastError = null
         RuntimeStatus.lastExitCode = null
@@ -353,6 +384,33 @@ class MainActivity : ComponentActivity() {
                 CodeArtsCredentialVault.save(this, credentials)
                 appendLog("CodeArts CLI AK/SK 已加密保存（日志不显示密钥值）。")
                 beginStartup()
+            }
+            .show()
+    }
+
+    private fun showWorkspaceTrustDialog() {
+        val paths = RuntimeLayout.from(this)
+        val settingsFile = CodeArtsWorkspaceTrustSettings.settingsFile(paths.rootfs)
+        AlertDialog.Builder(this)
+            .setTitle("信任 CodeArts 运行环境？")
+            .setMessage(
+                "华为云官方 CLI 的设置文件中，enabled=true 表示开启受限使用模式；官方提供的非交互处理方式是将它改为 false。\n\n" +
+                    "请注意：这会关闭当前 Ubuntu PRoot 环境中 root 用户的 CLI 受限模式，并非只给 /workspace 添加白名单。命令执行与 Agent 工具将不再受这项受限模式拦截。\n\n" +
+                    "本 APK 当前只把应用工作目录挂载为 /workspace，并挂载运行所需的 /dev、/proc、/sys；没有直接挂载手机共享存储。但 PRoot 不是 Android 的安全隔离边界。请只在信任当前项目文件和来源时继续。\n\n" +
+                    "设置文件：${settingsFile.absolutePath}"
+            )
+            .setNegativeButton("保持受限模式", null)
+            .setPositiveButton("我信任，关闭受限模式") { _, _ ->
+                runCatching {
+                    CodeArtsWorkspaceTrustSettings.setRestrictedModeEnabled(settingsFile, false)
+                }.onSuccess {
+                    workspaceTrustButton.visibility = View.GONE
+                    appendLog("用户已确认信任当前 PRoot CLI 运行环境；settings.json enabled=false。")
+                    beginStartup()
+                }.onFailure { error ->
+                    showStatus("保存工作区信任设置失败", error.message ?: error.javaClass.simpleName)
+                    appendLog("WORKSPACE TRUST SAVE ERROR: ${error.javaClass.name}: ${error.message}")
+                }
             }
             .show()
     }
