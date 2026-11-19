@@ -28,7 +28,7 @@ STUB
 chmod +x "$TMP/bin/linker64"
 export SYSTEM_LINKER64="$TMP/bin/linker64"
 export PROOT_ARGS_FILE="$TMP/args" PROOT_USERNAME_FILE="$TMP/username" PROOT_PASSWORD_FILE="$TMP/password"
-export PROOT_BIN="$TMP/bin/proot" PROOT_LOADER="$TMP/bin/loader" ROOTFS_DIR="$TMP/rootfs" WORKSPACE_DIR="$TMP/workspace"
+export PROOT_BIN="$TMP/bin/proot" PROOT_LOADER="$TMP/native-lib/libproot-loader.so" ROOTFS_DIR="$TMP/rootfs" WORKSPACE_DIR="$TMP/workspace"
 export CODEARTS_SERVER_USERNAME=mobile-test-user CODEARTS_SERVER_PASSWORD=mobile-test-password
 
 /bin/sh "$LAUNCHER"
