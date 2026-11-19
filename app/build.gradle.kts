@@ -13,8 +13,20 @@ android {
         versionName = "0.5.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    signingConfigs {
+        create("stableDebug") {
+            storeFile = rootProject.file("${System.getProperty("user.home")}/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
     buildTypes {
-        debug { applicationIdSuffix = ".stable"; versionNameSuffix = "-debug" }
+        debug {
+            applicationIdSuffix = ".stable"
+            versionNameSuffix = "-debug"
+            signingConfig = signingConfigs.getByName("stableDebug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
