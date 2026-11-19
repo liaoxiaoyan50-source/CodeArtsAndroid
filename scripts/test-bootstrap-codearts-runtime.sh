@@ -7,9 +7,9 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-mkdir -p "$TMP/rootfs/etc" "$TMP/bin" "$TMP/proot-tmp"
-touch "$TMP/bin/loader"
-chmod +x "$TMP/bin/loader"
+mkdir -p "$TMP/rootfs/etc" "$TMP/bin" "$TMP/native-lib" "$TMP/proot-tmp"
+touch "$TMP/native-lib/libproot-loader.so"
+chmod +x "$TMP/native-lib/libproot-loader.so"
 printf 'ID=ubuntu\nVERSION_ID="24.04"\n' > "$TMP/rootfs/etc/os-release"
 printf '#!/usr/bin/env bash\necho bootstrap-test\n' > "$TMP/bootstrap-codearts.sh"
 cat > "$TMP/bin/proot" <<'STUB'
@@ -28,7 +28,7 @@ chmod +x "$TMP/bin/linker64"
 
 export SYSTEM_LINKER64="$TMP/bin/linker64"
 export PROOT_BIN="$TMP/bin/proot"
-export PROOT_LOADER="$TMP/bin/loader"
+export PROOT_LOADER="$TMP/native-lib/libproot-loader.so"
 export ROOTFS_DIR="$TMP/rootfs"
 export BOOTSTRAP_SCRIPT="$TMP/bootstrap-codearts.sh"
 export PROOT_TMP_DIR="$TMP/proot-tmp"
