@@ -42,3 +42,11 @@ gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
 ## 本地服务安全
 
 服务只绑定 `127.0.0.1`，不启用 mDNS，也不绑定局域网或公网。请勿把本地服务地址通过反向代理或端口转发暴露到公网。PRoot 的 fake-root 不是 Android 内核安全边界。
+
+
+## CodeArts CLI authentication
+
+The app provides an in-app AK/SK configuration dialog. Obtain the credentials from the official CodeArts CLI authentication page:
+https://codearts.huaweicloud.com/portal/settings/cli-auth
+
+AK/SK are stored encrypted using Android Keystore AES-GCM. The service passes them as `CODEARTS_CLI_AK` and `CODEARTS_CLI_SK` environment variables to the CLI process and redacts them from captured logs. Never share AK/SK in chat or issue reports.
