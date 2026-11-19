@@ -16,12 +16,23 @@ internal object CodeArtsWorkspaceTrustSettings {
         File(rootfs, "root/.codeartsdoer/cli-data/settings.json")
 
     fun isRestrictedModeEnabled(settingsFile: File): Boolean {
-        if (!settingsFile.exists()) return false
         require(settingsFile.isFile && settingsFile.canRead()) {
-            "无法读取 CodeArts CLI 设置文件：${settingsFile.path}"
+            "CodeArts CLI 设置文件不存在或不可读：${settingsFile.path}"
         }
         val json = JSONObject(settingsFile.readText(Charsets.UTF_8))
-        return json.optBoolean("enabled", false)
+        require(json.has("enabled")) {
+            "CodeArts CLI settings.json 缺少 enabled 字段：${settingsFile.path}"
+        }
+        return json.optBoolean("enabled", true)
+    }
+
+    /**
+     * Headless serve cannot display the CLI's interactive trust prompt. Treat an absent
+     * file or absent enabled field as unconfigured, not as an implicit trust decision.
+     */
+    fun requiresTrustConfirmation(settingsFile: File): Boolean {
+        if (!settingsFile.exists()) return true
+        return isRestrictedModeEnabled(settingsFile)
     }
 
     fun setRestrictedModeEnabled(settingsFile: File, enabled: Boolean) {
@@ -63,6 +74,9 @@ internal object CodeArtsWorkspaceTrustSettings {
                     settingsFile.toPath(),
                     StandardCopyOption.REPLACE_EXISTING,
                 )
+            }
+            check(settingsFile.isFile && !isRestrictedModeEnabled(settingsFile)) {
+                "CodeArts CLI 受限模式设置写入后校验失败：${settingsFile.path}"
             }
         } finally {
             temporary.delete()
