@@ -11,7 +11,7 @@ http://127.0.0.1:4096/
 ## 当前实现
 
 - Android Kotlin WebView 壳，WebView 仅允许访问本机 loopback 服务；外部 HTTPS 链接交给系统浏览器。
-- 首次启动按需下载并 SHA-256 校验 Android/Bionic ARM64 PRoot（含 loader）和 Canonical Ubuntu 24.04 ARM64 rootfs。
+- 构建时把 PRoot guest loader 作为 APK native library 打包到 `nativeLibraryDir`，以兼容 Android 10+ 对应用可写目录 ELF 执行的 W^X/SELinux 限制；首次启动按需下载并校验 Android/Bionic ARM64 PRoot 主程序和 Canonical Ubuntu 24.04 ARM64 rootfs。
 - 自动把官方 CodeArts CLI bootstrap 脚本放入 Ubuntu，并通过 PRoot 执行华为云官方安装脚本。
 - 自动检查 CLI 可执行文件，初始化成功后启动 `codearts serve --hostname 127.0.0.1 --port 4096`。
 - 前台服务维持本机 Web 服务；为每次服务会话生成临时认证凭据，并在日志中脱敏。
@@ -19,7 +19,7 @@ http://127.0.0.1:4096/
 
 ## 首次启动要求
 
-PRoot、Ubuntu rootfs 和 CodeArts CLI 不嵌入 APK。首次运行需要可用网络，并下载运行时与官方 CLI 安装文件；Ubuntu rootfs 解压也需要额外存储空间。安装期间请保持应用在前台。若网络中断或安装失败，再次点击“重新检测并启动”会跳过已校验完成的组件，继续缺失部分。
+Ubuntu rootfs 和 CodeArts CLI 不嵌入 APK。PRoot guest loader 随 APK 安装到 Android `nativeLibraryDir`，PRoot 主程序与 Ubuntu rootfs 首次启动时下载。首次运行需要可用网络，并下载运行时与官方 CLI 安装文件；Ubuntu rootfs 解压也需要额外存储空间。安装期间请保持应用在前台。若网络中断或安装失败，再次点击“重新检测并启动”会跳过已校验完成的组件，继续缺失部分。
 
 官方 CLI 安装和运行要求以华为云文档为准；本工程使用 Ubuntu 24.04 ARM64。用户仍需完成自己的华为云账号授权。
 
@@ -28,6 +28,7 @@ PRoot、Ubuntu rootfs 和 CodeArts CLI 不嵌入 APK。首次运行需要可用�
 使用 Android Studio 打开工程，安装 JDK 17 和 Android SDK 35。
 
 ```bash
+./scripts/prepare-proot-loader.sh
 ./scripts/validate-source.sh
 gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
 ```
