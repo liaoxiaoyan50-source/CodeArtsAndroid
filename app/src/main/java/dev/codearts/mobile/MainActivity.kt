@@ -317,7 +317,7 @@ class MainActivity : ComponentActivity() {
         val existing = CodeArtsCredentialVault.load(this)
         val akInput = EditText(this).apply {
             hint = "CodeArts CLI AK"
-            singleLine = true
+            setSingleLine(true)
             setText(existing?.accessKey.orEmpty())
         }
         val skInput = EditText(this).apply {
