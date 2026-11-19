@@ -19,6 +19,27 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # Keep the default Android debug keystore across ephemeral GitHub-hosted runners.
+      # This is a DEBUG-ONLY certificate, not a production/release signing key.
+      - name: Restore persistent Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: codeartsandroid-debug-signing-v1-${{ runner.os }}
+      - name: Ensure persistent Android debug signing key
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.android"
+          if [[ ! -s "$HOME/.android/debug.keystore" ]]; then
+            keytool -genkeypair -noprompt -v \\
+              -keystore "$HOME/.android/debug.keystore" \\
+              -storepass android -keypass android \\
+              -alias androiddebugkey -keyalg RSA -keysize 2048 \\
+              -validity 10000 \\
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" \\
+            -storepass android -alias androiddebugkey
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,6 +62,7 @@ jobs:
         run: |
           gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
           unzip -Z1 app/build/outputs/apk/debug/app-debug.apk | grep -Fx 'lib/arm64-v8a/libproot-loader.so'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish Debug APK to GitHub Release
         if: github.event_name != 'pull_request'
@@ -50,6 +72,8 @@ jobs:
           name: CodeArtsAndroid Debug APK #${{ github.run_number }}
           body: |
             Automated Debug APK build from main.
+            The Android debug signing keystore is persisted in GitHub Actions cache so subsequent APKs are signature-compatible.
+            Package id: dev.codearts.mobile.stable (one-time side-by-side migration from earlier rotating debug signatures).
             This APK downloads pinned Android/Bionic PRoot and Canonical Ubuntu 24.04 ARM64 at first launch,
             verifies their SHA-256 digests, installs the official Huawei Cloud CodeArts CLI inside PRoot,
             and hosts the official CodeArts web management UI in Android WebView.
@@ -62,4 +86,6 @@ jobs:
       - name: Build summary
         if: success()
         run: |
-          echo "Debug APK built. First launch provisions verified Android PRoot, Ubuntu 24.04 ARM64 and the official CodeArts CLI." >> "$GITHUB_STEP_SUMMARY"
+          echo "Debug APK built with persistent signing key. Package id: dev.codearts.mobile.stable." >> "$GITHUB_STEP_SUMMARY"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk >> "$GITHUB_STEP_SUMMARY"
+          echo "First launch provisions verified Android PRoot, Ubuntu 24.04 ARM64 and the official CodeArts CLI." >> "$GITHUB_STEP_SUMMARY"
