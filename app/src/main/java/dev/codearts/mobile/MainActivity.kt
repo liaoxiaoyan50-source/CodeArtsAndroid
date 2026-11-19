@@ -11,6 +11,7 @@ import android.net.http.SslError
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.HttpAuthHandler
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -122,7 +123,7 @@ class MainActivity : ComponentActivity() {
             isFillViewport = true
             clipToPadding = false
             setBackgroundColor(Color.rgb(8, 13, 24))
-            addView(logText, ScrollView.LayoutParams(-1, -2))
+            addView(logText, ViewGroup.LayoutParams(-1, -2))
         }
 
         retryButton = Button(this).apply {
@@ -363,7 +364,7 @@ class MainActivity : ComponentActivity() {
             logText.text = liveLog.snapshot().ifBlank { "$heading：暂无输出" }
             logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
         }.onFailure {
-            appendLog("$heading读取失败：${it.message}")
+            appendLog("$heading 读取失败：${it.message}")
         }
     }
 
