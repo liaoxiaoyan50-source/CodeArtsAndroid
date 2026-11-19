@@ -23,7 +23,7 @@ object RuntimeLayout {
         return Paths(
             runtimeDir = runtime,
             proot = File(runtime, "bin/proot"),
-            prootLoader = File(runtime, "bin/loader"),
+            prootLoader = ProotLoaderPath.inNativeLibraryDir(context.applicationInfo.nativeLibraryDir),
             rootfs = File(runtime, "rootfs"),
             workspace = File(context.filesDir, "workspaces/default"),
             launcher = File(runtime, "start-codearts.sh"),
