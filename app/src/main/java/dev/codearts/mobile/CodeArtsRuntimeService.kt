@@ -72,6 +72,32 @@ class CodeArtsRuntimeService : Service() {
             return
         }
 
+        // Replace stale output on each launch so trust/auth failures from an earlier
+        // attempt cannot be mistaken for the current service startup.
+        runCatching {
+            workspaceTrustSettings.parentFile?.mkdirs()
+            paths.log.parentFile?.mkdirs()
+            FileOutputStream(paths.log, false).use { output ->
+                output.write(
+                    buildString {
+                        appendLine("=== CodeArts service startup diagnostics ===")
+                        appendLine("Started: ${java.time.Instant.now()}")
+                        appendLine("CLI home: /root/.codeartsdoer")
+                        appendLine("Workspace: /workspace")
+                        appendLine("Trust settings: ${workspaceTrustSettings.absolutePath}")
+                        val enabled = CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(workspaceTrustSettings)
+                        appendLine("Restricted mode enabled: $enabled")
+                        appendLine("Expected trusted-mode setting: enabled=false")
+                    }.toByteArray(Charsets.UTF_8),
+                )
+            }
+        }.onFailure { error ->
+            RuntimeStatus.lastError = "无法写入服务诊断日志：${error.message}"
+            RuntimeStatus.lastExitCode = 1
+            stopSelf()
+            return
+        }
+
         stopping.set(false)
         RuntimeStatus.lastError = null
         RuntimeStatus.lastExitCode = null
