@@ -73,3 +73,10 @@ The previous CI used the automatically generated debug keystore from each epheme
 The build now caches `~/.android/debug.keystore` under a fixed GitHub Actions cache key. The debug APK therefore keeps the same signing certificate across future successful CI runs. This is a DEBUG-only signing key and must not be reused for production distribution.
 
 Because earlier APKs were already signed with runner-specific keys, the new build uses the separate package id `dev.codearts.mobile.stable`. Install it alongside the old `dev.codearts.mobile.debug` app; **do not uninstall the old app before the new one works**. Android keeps the old app and its private data intact. The stable app starts with a fresh private runtime, so it will download its own Ubuntu/CLI and you must enter AK/SK again. Once the stable app works, you can remove the old app. Subsequent stable APKs are signed with the cached key and will install as normal in-place updates.
+
+
+The current stable debug certificate SHA-256 fingerprint (Build #117) is:
+
+`d25fe9deffae84878a0d44918f4ada458a98270b8593c04b6f945bd2d6896af0`
+
+Future CI builds must report this same fingerprint. If it changes, do not install the APK as an update until the signing cache is restored.
