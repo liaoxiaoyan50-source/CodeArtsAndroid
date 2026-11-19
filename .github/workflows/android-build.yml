@@ -34,7 +34,7 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Prepare Android PRoot guest loader
-        run: ./scripts/prepare-proot-loader.sh
+        run: bash ./scripts/prepare-proot-loader.sh
       - name: Validate source
         run: ./scripts/validate-source.sh
       - name: Unit tests and APK
