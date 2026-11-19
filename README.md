@@ -28,7 +28,7 @@ Ubuntu rootfs 和 CodeArts CLI 不嵌入 APK。PRoot guest loader 随 APK 安装
 使用 Android Studio 打开工程，安装 JDK 17 和 Android SDK 35。
 
 ```bash
-./scripts/prepare-proot-loader.sh
+bash ./scripts/prepare-proot-loader.sh
 ./scripts/validate-source.sh
 gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
 ```
