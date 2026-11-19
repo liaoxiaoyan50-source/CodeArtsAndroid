@@ -2,14 +2,17 @@ package dev.codearts.mobile
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class CodeArtsCredentialsTest {
     @Test fun trimsAccessKeyButPreservesSecretKey() {
         val credentials = CodeArtsCredentials.create("  AK-value  ", "  SK-value  ")
 
-        assertEquals("AK-value", credentials.accessKey)
-        assertEquals("  SK-value  ", credentials.secretKey)
+        assertNotNull(credentials)
+        val actual = requireNotNull(credentials)
+        assertEquals("AK-value", actual.accessKey)
+        assertEquals("  SK-value  ", actual.secretKey)
     }
 
     @Test fun rejectsBlankKeys() {
