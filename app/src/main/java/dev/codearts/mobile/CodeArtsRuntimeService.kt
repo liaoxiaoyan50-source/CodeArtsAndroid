@@ -47,6 +47,14 @@ class CodeArtsRuntimeService : Service() {
             return
         }
 
+        val cliCredentials = CodeArtsCredentialVault.load(this)
+        if (cliCredentials == null) {
+            RuntimeStatus.lastError = "未配置 CodeArts CLI AK/SK。请在应用中点击“配置认证”并保存。"
+            RuntimeStatus.lastExitCode = 0
+            stopSelf()
+            return
+        }
+
         stopping.set(false)
         RuntimeStatus.lastError = null
         RuntimeStatus.lastExitCode = null
@@ -62,6 +70,7 @@ class CodeArtsRuntimeService : Service() {
                 put("PROOT_TMP_DIR", paths.prootTmp.absolutePath)
                 put("CODEARTS_SERVER_USERNAME", username)
                 put("CODEARTS_SERVER_PASSWORD", password)
+                cliCredentials.toEnvironment().forEach { (key, value) -> put(key, value) }
             }
             val child = builder.start()
             process = child
