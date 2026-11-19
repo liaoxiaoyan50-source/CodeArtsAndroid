@@ -17,6 +17,7 @@ cat > "$TMP/bin/proot" <<'STUB'
 printf '%s\n' "$@" > "$PROOT_ARGS_FILE"
 printf '%s\n' "$CODEARTS_SERVER_USERNAME" > "$PROOT_USERNAME_FILE"
 printf '%s\n' "$CODEARTS_SERVER_PASSWORD" > "$PROOT_PASSWORD_FILE"
+printf '%s\n' "$HOME|$USERPROFILE|$USER|$LOGNAME" > "$PROOT_HOST_ENV_FILE"
 STUB
 chmod +x "$TMP/bin/proot"
 cat > "$TMP/bin/linker64" <<'STUB'
@@ -27,29 +28,35 @@ exec "$target" "$@"
 STUB
 chmod +x "$TMP/bin/linker64"
 export SYSTEM_LINKER64="$TMP/bin/linker64"
-export PROOT_ARGS_FILE="$TMP/args" PROOT_USERNAME_FILE="$TMP/username" PROOT_PASSWORD_FILE="$TMP/password" PROOT_HOST_ENV_FILE="$TMP/host-env"
-export PROOT_BIN="$TMP/bin/proot" PROOT_LOADER="$TMP/native-lib/libproot-loader.so" ROOTFS_DIR="$TMP/rootfs" WORKSPACE_DIR="$TMP/workspace"
+export PROOT_ARGS_FILE="$TMP/args"
+export PROOT_USERNAME_FILE="$TMP/username"
+export PROOT_PASSWORD_FILE="$TMP/password"
+export PROOT_HOST_ENV_FILE="$TMP/host-env"
+export PROOT_BIN="$TMP/bin/proot"
+export PROOT_LOADER="$TMP/native-lib/libproot-loader.so"
+export ROOTFS_DIR="$TMP/rootfs"
+export WORKSPACE_DIR="$TMP/workspace"
 export CODEARTS_SERVER_USERNAME=mobile-test-user CODEARTS_SERVER_PASSWORD=mobile-test-password
 
 /bin/sh "$LAUNCHER"
 contains() { grep -Fxq -- "$1" "$PROOT_ARGS_FILE"; }
 contains /bin/bash || fail "guest diagnostics entrypoint must run inside Ubuntu bash"
 contains /tmp/codearts-serve-entrypoint.sh || fail "guest entrypoint path missing"
-[[ -s "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" ]] || fail "guest entrypoint not written into Ubuntu rootfs"
-grep -Fq 'USERPROFILE=/root' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "guest USERPROFILE must be explicit"
-grep -Fq 'settings_file=$SETTINGS_FILE' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "guest settings path must be logged"
-grep -Fq 'exec "$HOME/.codeartsdoer/installers/codearts" serve' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "official CLI must be exec'd after preflight"
-contains /bin/bash || fail "guest diagnostics entrypoint must run inside Ubuntu bash"
-contains /tmp/codearts-serve-entrypoint.sh || fail "guest entrypoint path missing"
-grep -Fq 'serve --hostname 127.0.0.1 --port 4096' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "CLI serve args missing from guest entrypoint"
-grep -Fq 'serve --hostname 127.0.0.1 --port 4096' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "server must bind to loopback port 4096"
 contains --kill-on-exit || fail "PRoot descendants must be cleaned up"
 contains "$TMP/workspace:/workspace" || fail "workspace bind mount missing"
 ! grep -Fq -- "0.0.0.0" "$PROOT_ARGS_FILE" || fail "wildcard bind forbidden"
-[[ "$(cat "$PROOT_USERNAME_FILE")" == "$CODEARTS_SERVER_USERNAME" ]] || fail "username not inherited"
-[[ "$(cat "$PROOT_PASSWORD_FILE")" == "$CODEARTS_SERVER_PASSWORD" ]] || fail "password not inherited"
-[[ "$(cat "$PROOT_HOST_ENV_FILE")" == "/root|/root|root|root" ]] || fail "host identity variables not exported"
-echo "PASS: server starts on loopback, maps workspace and receives session credentials"
+
+GUEST_SCRIPT="$TMP/rootfs/tmp/codearts-serve-entrypoint.sh"
+[[ -s "$GUEST_SCRIPT" ]] || fail "guest entrypoint not written into Ubuntu rootfs"
+grep -Fq 'export HOME=/root' "$GUEST_SCRIPT" || fail "guest HOME must be explicit"
+grep -Fq 'export USERPROFILE=/root' "$GUEST_SCRIPT" || fail "guest USERPROFILE must be explicit"
+grep -Fq 'SETTINGS_FILE="$HOME/.codeartsdoer/cli-data/settings.json"' "$GUEST_SCRIPT" || fail "guest settings path missing"
+grep -Fq 'grep -E' "$GUEST_SCRIPT" || fail "guest must log the enabled setting read by its process"
+grep -Fq 'exec "$HOME/.codeartsdoer/installers/codearts" serve --hostname 127.0.0.1 --port 4096' "$GUEST_SCRIPT" || fail "CLI serve args missing"
+[[ "$(cat "$TMP/username")" == "$CODEARTS_SERVER_USERNAME" ]] || fail "username not inherited"
+[[ "$(cat "$TMP/password")" == "$CODEARTS_SERVER_PASSWORD" ]] || fail "password not inherited"
+[[ "$(cat "$TMP/host-env")" == "/root|/root|root|root" ]] || fail "host identity variables not exported"
+echo "PASS: server startup sets explicit HOME/USERPROFILE and logs guest workspace trust context"
 
 if PROOT_BIN="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot should fail"; fi
 if SYSTEM_LINKER64="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing system linker should fail"; fi
