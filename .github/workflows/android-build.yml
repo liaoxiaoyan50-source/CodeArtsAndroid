@@ -59,7 +59,7 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          KEYSTORE_CERT="$(keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F': ' '/Certificate fingerprint \\(SHA-256\\):/ { gsub(":", "", $2); print tolower($2) }')"
+          KEYSTORE_CERT="$(keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F': ' '/Certificate fingerprint/ { gsub(":", "", $2); print tolower($2) }')"
           APK_CERT="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print tolower($2) }')"
           PACKAGE_ID="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
           echo "Keystore certificate: $KEYSTORE_CERT"
