@@ -322,7 +322,7 @@ class MainActivity : ComponentActivity() {
         }
         val skInput = EditText(this).apply {
             hint = if (existing != null) "输入新的 SK（更新认证时必填）" else "CodeArts CLI SK"
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val form = LinearLayout(this).apply {
