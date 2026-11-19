@@ -27,13 +27,21 @@ exec "$target" "$@"
 STUB
 chmod +x "$TMP/bin/linker64"
 export SYSTEM_LINKER64="$TMP/bin/linker64"
-export PROOT_ARGS_FILE="$TMP/args" PROOT_USERNAME_FILE="$TMP/username" PROOT_PASSWORD_FILE="$TMP/password"
+export PROOT_ARGS_FILE="$TMP/args" PROOT_USERNAME_FILE="$TMP/username" PROOT_PASSWORD_FILE="$TMP/password" PROOT_HOST_ENV_FILE="$TMP/host-env"
 export PROOT_BIN="$TMP/bin/proot" PROOT_LOADER="$TMP/native-lib/libproot-loader.so" ROOTFS_DIR="$TMP/rootfs" WORKSPACE_DIR="$TMP/workspace"
 export CODEARTS_SERVER_USERNAME=mobile-test-user CODEARTS_SERVER_PASSWORD=mobile-test-password
 
 /bin/sh "$LAUNCHER"
 contains() { grep -Fxq -- "$1" "$PROOT_ARGS_FILE"; }
-contains serve || fail "CLI serve subcommand missing"
+contains /bin/bash || fail "guest diagnostics entrypoint must run inside Ubuntu bash"
+contains /tmp/codearts-serve-entrypoint.sh || fail "guest entrypoint path missing"
+[[ -s "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" ]] || fail "guest entrypoint not written into Ubuntu rootfs"
+grep -Fq 'USERPROFILE=/root' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "guest USERPROFILE must be explicit"
+grep -Fq 'settings_file=$SETTINGS_FILE' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "guest settings path must be logged"
+grep -Fq 'exec "$HOME/.codeartsdoer/installers/codearts" serve' "$TMP/rootfs/tmp/codearts-serve-entrypoint.sh" || fail "official CLI must be exec'd after preflight"
+contains /bin/bash || fail "guest diagnostics entrypoint must run inside Ubuntu bash"
+contains /tmp/codearts-serve-entrypoint.sh || fail "guest entrypoint path missing"
+contains serve || fail "CLI serve subcommand is in guest entrypoint"
 contains --hostname || fail "hostname option missing"
 contains 127.0.0.1 || fail "must bind to loopback only"
 contains --port || fail "port option missing"
