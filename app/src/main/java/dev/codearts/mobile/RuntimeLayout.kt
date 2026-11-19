@@ -63,10 +63,11 @@ object RuntimeLayout {
     }
 
     fun missingRequirements(paths: Paths): List<String> = buildList {
-        if (!paths.proot.isFile || !paths.proot.canExecute() ||
-            !paths.prootLoader.isFile || !paths.prootLoader.canExecute()
-        ) {
-            add("PRoot Android ARM64（包含 loader）：${paths.proot.parent}")
+        if (!paths.proot.isFile || !paths.proot.canExecute()) {
+            add("PRoot Android ARM64 主程序：${paths.proot.path}")
+        }
+        if (!paths.prootLoader.isFile || !paths.prootLoader.canExecute()) {
+            add("APK 原生 PRoot guest loader 缺失：${paths.prootLoader.path}（需要重新构建并安装 APK）")
         }
         if (!File(paths.rootfs, "etc/os-release").isFile) {
             add("Ubuntu 24.04 ARM64 rootfs：${paths.rootfs.path}")
