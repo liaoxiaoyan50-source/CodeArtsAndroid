@@ -9,7 +9,7 @@ android {
         applicationId = "dev.codearts.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
+        versionCode = providers.gradleProperty("ciVersionCode").orNull?.toIntOrNull() ?: 7
         versionName = "0.5.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
