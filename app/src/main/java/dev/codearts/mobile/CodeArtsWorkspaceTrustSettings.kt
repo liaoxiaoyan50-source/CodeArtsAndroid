@@ -21,9 +21,6 @@ internal object CodeArtsWorkspaceTrustSettings {
             "CodeArts CLI 设置文件不存在或不可读：${settingsFile.path}"
         }
         val json = JSONObject(settingsFile.readText(Charsets.UTF_8))
-        require(json.has("enabled")) {
-            "CodeArts CLI settings.json 缺少 enabled 字段：${settingsFile.path}"
-        }
         return json.optBoolean("enabled", true)
     }
 
