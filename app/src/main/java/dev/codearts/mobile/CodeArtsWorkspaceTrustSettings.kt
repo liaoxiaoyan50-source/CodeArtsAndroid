@@ -73,8 +73,8 @@ internal object CodeArtsWorkspaceTrustSettings {
                     StandardCopyOption.REPLACE_EXISTING,
                 )
             }
-            check(settingsFile.isFile && !isRestrictedModeEnabled(settingsFile)) {
-                "CodeArts CLI 受限模式设置写入后校验失败：${settingsFile.path}"
+            check(settingsFile.isFile && isRestrictedModeEnabled(settingsFile) == enabled) {
+                "CodeArts CLI 受限模式设置写入后校验失败（期望 enabled=$enabled）：${settingsFile.path}"
             }
         } finally {
             temporary.delete()
