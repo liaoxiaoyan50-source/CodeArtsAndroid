@@ -50,3 +50,10 @@ The app provides an in-app AK/SK configuration dialog. Obtain the credentials fr
 https://codearts.huaweicloud.com/portal/settings/cli-auth
 
 AK/SK are stored encrypted using Android Keystore AES-GCM. The service passes them as `CODEARTS_CLI_AK` and `CODEARTS_CLI_SK` environment variables to the CLI process and redacts them from captured logs. Never share AK/SK in chat or issue reports.
+
+
+## CodeArts workspace trust
+
+Huawei Cloud documents the CLI restricted-use flag at `/root/.codeartsdoer/cli-data/settings.json` as `enabled` (default `false`). When it is `true`, the CLI refuses to use an untrusted folder. The app detects this state and asks for explicit confirmation before changing it to `false`.
+
+**Security note:** the documented `enabled=false` option disables restricted-use mode for the CodeArts CLI root user in this PRoot Ubuntu environment; it is not a per-folder allow-list. The app does not change the separate `storage/permission/global.json` command approval policy. PRoot mounts the app workspace at `/workspace` plus the runtime-required `/dev`, `/proc` and `/sys`; it does not directly mount shared phone storage. PRoot is not an Android security boundary. Only confirm trust for projects and files whose source you trust.
