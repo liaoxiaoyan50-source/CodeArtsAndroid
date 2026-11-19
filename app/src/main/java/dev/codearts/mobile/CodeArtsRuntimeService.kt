@@ -49,7 +49,7 @@ class CodeArtsRuntimeService : Service() {
 
         val workspaceTrustSettings = CodeArtsWorkspaceTrustSettings.settingsFile(paths.rootfs)
         val restrictedModeEnabled = runCatching {
-            CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(workspaceTrustSettings)
+            CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(workspaceTrustSettings)
         }.getOrElse { error ->
             RuntimeStatus.lastError = "无法读取 CodeArts 工作区信任设置：${error.message}"
             RuntimeStatus.lastExitCode = 1
@@ -58,7 +58,7 @@ class CodeArtsRuntimeService : Service() {
         }
         if (restrictedModeEnabled) {
             RuntimeStatus.lastError =
-                "CodeArts CLI 受限模式已启用，当前 /workspace 尚未获信任。请在应用界面查看并确认工作区信任设置。"
+                "CodeArts CLI 信任设置缺失或受限模式已启用，当前 /workspace 尚未获信任。请在应用界面查看并确认工作区信任设置。"
             RuntimeStatus.lastExitCode = 0
             stopSelf()
             return
