@@ -18,7 +18,15 @@ printf '%s\n' "$@" > "$PROOT_ARGS_FILE"
 printf '%s\n' "$HOME|$TMPDIR|$PROOT_TMP_DIR|$PROOT_NO_SECCOMP|$PROOT_LOADER" > "$PROOT_ENV_FILE"
 STUB
 chmod +x "$TMP/bin/proot"
+cat > "$TMP/bin/linker64" <<'STUB'
+#!/usr/bin/env bash
+target="$1"
+shift
+exec "$target" "$@"
+STUB
+chmod +x "$TMP/bin/linker64"
 
+export SYSTEM_LINKER64="$TMP/bin/linker64"
 export PROOT_BIN="$TMP/bin/proot"
 export PROOT_LOADER="$TMP/bin/loader"
 export ROOTFS_DIR="$TMP/rootfs"
@@ -49,6 +57,7 @@ grep -Fq "$PROOT_LOADER" "$PROOT_ENV_FILE" || fail "PRoot loader path must be ex
 echo "PASS: runtime bootstrap is copied into Ubuntu and invoked with Android PRoot"
 
 if PROOT_BIN="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot should fail"; fi
+if SYSTEM_LINKER64="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing system linker should fail"; fi
 if BOOTSTRAP_SCRIPT="$TMP/missing.sh" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing bootstrap script should fail"; fi
 if PROOT_LOADER="$TMP/bin/missing" /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing PRoot loader should fail"; fi
 echo "PASS: bootstrap refuses missing runtime inputs"
