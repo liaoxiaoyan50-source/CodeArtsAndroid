@@ -9,22 +9,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodeArtsWorkspaceTrustSettingsTest {
-    @Test fun missingSettingsUseOfficialDefaultRestrictedModeDisabled() {
-        val root = Files.createTempDirectory("codearts-settings-default").toFile()
+    @Test fun missingSettingsRequireExplicitTrustConfirmation() {
+        val root = Files.createTempDirectory("codearts-settings-missing").toFile()
         try {
-            val settings = File(root, "settings.json")
-            assertFalse(CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settings))
+            assertTrue(
+                CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(File(root, "settings.json")),
+            )
         } finally {
             root.deleteRecursively()
         }
     }
 
-    @Test fun detectsRestrictedModeEnabled() {
+    @Test fun enabledTrueRequiresTrustConfirmation() {
         val root = Files.createTempDirectory("codearts-settings-enabled").toFile()
         try {
             val settings = File(root, "settings.json")
             settings.writeText("""{"enabled":true,"other":"keep"}""")
-            assertTrue(CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settings))
+            assertTrue(CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(settings))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun explicitlyDisabledRestrictedModeAllowsStartup() {
+        val root = Files.createTempDirectory("codearts-settings-disabled").toFile()
+        try {
+            val settings = File(root, "settings.json")
+            settings.writeText("""{"enabled":false}""")
+            assertFalse(CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(settings))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun settingsWithoutEnabledFieldRequireExplicitConfirmation() {
+        val root = Files.createTempDirectory("codearts-settings-no-enabled").toFile()
+        try {
+            val settings = File(root, "settings.json")
+            settings.writeText("""{"theme":"dark"}""")
+            assertTrue(CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(settings))
         } finally {
             root.deleteRecursively()
         }
@@ -34,7 +57,6 @@ class CodeArtsWorkspaceTrustSettingsTest {
         val root = Files.createTempDirectory("codearts-settings-preserve").toFile()
         try {
             val settings = File(root, "settings.json")
-            settings.parentFile?.mkdirs()
             settings.writeText("""{"enabled":true,"theme":"dark","nested":{"keep":1}}""")
 
             CodeArtsWorkspaceTrustSettings.setRestrictedModeEnabled(settings, false)
@@ -43,19 +65,24 @@ class CodeArtsWorkspaceTrustSettingsTest {
             assertFalse(json.getBoolean("enabled"))
             assertEquals("dark", json.getString("theme"))
             assertEquals(1, json.getJSONObject("nested").getInt("keep"))
+            assertFalse(CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(settings))
         } finally {
             root.deleteRecursively()
         }
     }
 
-    @Test fun canRestoreRestrictedModeAfterTrustWasGranted() {
-        val root = Files.createTempDirectory("codearts-settings-restore").toFile()
+    @Test fun explicitTrustCreatesSettingsFileAndCanBeReversed() {
+        val root = Files.createTempDirectory("codearts-settings-create").toFile()
         try {
-            val settings = File(root, "settings.json")
-            CodeArtsWorkspaceTrustSettings.setRestrictedModeEnabled(settings, false)
-            CodeArtsWorkspaceTrustSettings.setRestrictedModeEnabled(settings, true)
+            val settings = File(root, "cli-data/settings.json")
+            assertTrue(CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(settings))
 
-            assertTrue(CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settings))
+            CodeArtsWorkspaceTrustSettings.setRestrictedModeEnabled(settings, false)
+            assertTrue(settings.isFile)
+            assertFalse(CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(settings))
+
+            CodeArtsWorkspaceTrustSettings.setRestrictedModeEnabled(settings, true)
+            assertTrue(CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(settings))
         } finally {
             root.deleteRecursively()
         }
