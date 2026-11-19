@@ -26,7 +26,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
-          key: codeartsandroid-debug-signing-v1-${{ runner.os }}
+          key: codeartsandroid-debug-signing-v2-${{ runner.os }}
       - name: Restore debug signing key from private release if cache missed
         if: github.event_name != 'pull_request' && steps.debug_signing_cache.outputs.cache-hit != 'true'
         env:
@@ -46,6 +46,14 @@ jobs:
             keytool -genkeypair -noprompt -v -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
+      - name: Verify stable debug signing certificate
+        shell: bash
+        run: |
+          EXPECTED_DEBUG_CERT="ae20942dbaa9b18641f102c8438c7c9a48861f7460446d888eb82606d5537f71"
+          ACTUAL_DEBUG_CERT="$(keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F': ' '/Certificate fingerprint/ { gsub(":", "", $2); print tolower($2) }')"
+          echo "Expected stable certificate: $EXPECTED_DEBUG_CERT"
+          echo "Restored certificate:        $ACTUAL_DEBUG_CERT"
+          test "$ACTUAL_DEBUG_CERT" = "$EXPECTED_DEBUG_CERT"
       - name: Persist debug signing key in private repository release
         if: github.event_name != 'pull_request'
         env:
