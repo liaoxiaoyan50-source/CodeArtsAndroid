@@ -56,7 +56,18 @@ jobs:
         run: |
           gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
           unzip -Z1 app/build/outputs/apk/debug/app-debug.apk | grep -Fx 'lib/arm64-v8a/libproot-loader.so'
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          KEYSTORE_CERT="$(keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F': ' '/Certificate fingerprint \\(SHA-256\\):/ { gsub(":", "", $2); print tolower($2) }')"
+          APK_CERT="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ { print tolower($2) }')"
+          PACKAGE_ID="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
+          echo "Keystore certificate: $KEYSTORE_CERT"
+          echo "APK certificate:      $APK_CERT"
+          echo "APK package id:        $PACKAGE_ID"
+          test -n "$KEYSTORE_CERT"
+          test "$APK_CERT" = "$KEYSTORE_CERT"
+          test "$PACKAGE_ID" = "dev.codearts.mobile.stable"
 
       - name: Publish Debug APK to GitHub Release
         if: github.event_name != 'pull_request'
