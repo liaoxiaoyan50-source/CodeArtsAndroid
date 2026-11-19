@@ -9,6 +9,7 @@ SYSTEM_LINKER64="${SYSTEM_LINKER64:-/system/bin/linker64}"
 
 CLI_PATH_IN_ROOT="/root/.codeartsdoer/installers/codearts"
 CLI_PATH_ON_HOST="$ROOTFS_DIR$CLI_PATH_IN_ROOT"
+GUEST_ENTRYPOINT_HOST="$ROOTFS_DIR/tmp/codearts-serve-entrypoint.sh"
 
 [ -x "$PROOT_BIN" ] || { echo "PRoot missing or not executable: $PROOT_BIN" >&2; exit 20; }
 [ -x "$SYSTEM_LINKER64" ] || { echo "Android system linker64 missing or not executable: $SYSTEM_LINKER64" >&2; exit 27; }
@@ -20,11 +21,46 @@ export PROOT_LOADER
 [ -n "${CODEARTS_SERVER_USERNAME:-}" ] || { echo "Local server username missing" >&2; exit 24; }
 [ -n "${CODEARTS_SERVER_PASSWORD:-}" ] || { echo "Local server password missing" >&2; exit 25; }
 
+mkdir -p "$ROOTFS_DIR/tmp"
+cat > "$GUEST_ENTRYPOINT_HOST" <<'GUEST_ENTRYPOINT'
+#!/usr/bin/env bash
+set -eu
+
+# Keep the same Unix home/profile for the CLI launcher and its child kernel process.
 export HOME=/root
+export USERPROFILE=/root
+export USER=root
+export LOGNAME=root
+export XDG_CONFIG_HOME=/root/.config
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.codeartsdoer/installers"
+export LANG=C.UTF-8
+export LC_ALL=C.UTF-8
+export TERM=xterm-256color
+export TMPDIR=/tmp
+
+SETTINGS_FILE="$HOME/.codeartsdoer/cli-data/settings.json"
+echo "[CodeArts preflight] uid=$(id -u) user=$(id -un)"
+echo "[CodeArts preflight] HOME=$HOME USERPROFILE=$USERPROFILE XDG_CONFIG_HOME=$XDG_CONFIG_HOME"
+echo "[CodeArts preflight] PWD=$PWD physical_pwd=$(pwd -P)"
+echo "[CodeArts preflight] workspace_realpath=$(readlink -f /workspace)"
+if [ -r "$SETTINGS_FILE" ]; then
+  echo "[CodeArts preflight] settings_file=$SETTINGS_FILE"
+  grep -E '"enabled"[[:space:]]*:' "$SETTINGS_FILE" | head -n 1 || true
+else
+  echo "[CodeArts preflight] settings_file_missing_or_unreadable=$SETTINGS_FILE"
+fi
+stat -c '[CodeArts preflight] workspace_mode=%a owner=%u:%g path=%n' /workspace 2>&1 || true
+echo "[CodeArts preflight] launching official CodeArts CLI serve"
+
+exec "$HOME/.codeartsdoer/installers/codearts" serve --hostname 127.0.0.1 --port 4096
+GUEST_ENTRYPOINT
+chmod 700 "$GUEST_ENTRYPOINT_HOST"
+
+export HOME=/root USERPROFILE=/root USER=root LOGNAME=root
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.codeartsdoer/installers"
 export LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color TMPDIR=/tmp PROOT_NO_SECCOMP=1
 
 exec "$SYSTEM_LINKER64" "$PROOT_BIN" \
   --link2symlink --kill-on-exit -0 -r "$ROOTFS_DIR" \
   -b /dev -b /proc -b /sys -b "$WORKSPACE_DIR:/workspace" \
-  -w /workspace "$CLI_PATH_IN_ROOT" serve --hostname 127.0.0.1 --port 4096
+  -w /workspace /bin/bash /tmp/codearts-serve-entrypoint.sh
