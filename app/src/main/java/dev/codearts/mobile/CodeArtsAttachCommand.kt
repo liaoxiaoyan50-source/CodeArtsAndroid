@@ -7,8 +7,8 @@ package dev.codearts.mobile
 internal object CodeArtsAttachCommand {
     const val SERVER_URL = "http://127.0.0.1:4096"
     const val WORKSPACE_PATH = "/workspace"
-    const val DEFAULT_COLUMNS = 80
-    const val DEFAULT_ROWS = 28
+    const val DEFAULT_COLUMNS = 64
+    const val DEFAULT_ROWS = 24
 
     fun build(cliPath: String): String {
         require(cliPath.isNotBlank()) { "CodeArts CLI path must not be blank" }
