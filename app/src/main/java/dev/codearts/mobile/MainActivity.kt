@@ -19,7 +19,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import org.json.JSONTokener
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -54,8 +53,6 @@ class MainActivity : ComponentActivity() {
     private val installing = AtomicBoolean(false)
     private val liveLog = RuntimeLogBuffer(MAX_VISIBLE_LOG_LINES)
     private var fileChooserCallback: android.webkit.ValueCallback<Array<Uri>>? = null
-    private var codeArtsWebClientBootstrapApplied = false
-    private var codeArtsWebClientBootstrapInProgress = false
 
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         fileChooserCallback?.onReceiveValue(uris.toTypedArray())
@@ -190,6 +187,18 @@ class MainActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
+                val frontendRoute = CodeArtsFrontendRouter.resolve(
+                    method = request.method,
+                    scheme = uri.scheme.orEmpty(),
+                    host = uri.host.orEmpty(),
+                    port = uri.port,
+                    path = uri.path.orEmpty(),
+                )
+                if (frontendRoute != null) {
+                    return serveCodeArtsWorkbenchRoute(frontendRoute)
+                }
+
+                // Preserve the narrow PTY compatibility response for the official CodeArts API.
                 if (!PtyShellApiCompatibility.shouldIntercept(
                         method = request.method,
                         scheme = uri.scheme.orEmpty(),
@@ -201,8 +210,6 @@ class MainActivity : ComponentActivity() {
                     return super.shouldInterceptRequest(view, request)
                 }
 
-                // CodeArts CLI 26.11.11 currently routes /pty/shells through /pty/:ptyID.
-                // Supply the exact OpenCode-compatible shell list from the local Ubuntu rootfs.
                 val body = runCatching {
                     org.json.JSONArray().apply {
                         PtyShellCatalog.list(RuntimeLayout.from(this@MainActivity).rootfs).forEach { shell ->
@@ -258,14 +265,8 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                val currentUrl = url?.let(Uri::parse)
-                if (currentUrl != null && isLocalServer(currentUrl) &&
-                    !codeArtsWebClientBootstrapApplied && !codeArtsWebClientBootstrapInProgress
-                ) {
-                    bootstrapCodeArtsWebClient(view)
-                    return
-                }
                 progress.visibility = View.GONE
+                val currentUrl = url?.let(Uri::parse)
                 if (currentUrl != null && isLocalServer(currentUrl)) {
                     view.visibility = View.VISIBLE
                 }
@@ -302,54 +303,53 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * The embedded web client is a client, not the CodeArts server itself. Seed its persisted
-     * server list with the app's loopback endpoint and this service session's disposable
-     * credentials, then reload so the frontend connects without showing its manual pairing form.
-     */
-    private fun bootstrapCodeArtsWebClient(view: WebView) {
-        val username = ServerSession.username
-        val password = ServerSession.password
-        if (username.isNullOrBlank() || password.isNullOrBlank()) {
-            showStatus(
-                "CodeArts 本地连接凭据不可用",
-                "本地服务已启动，但当前会话的连接凭据不存在。请重新检测并启动。",
-            )
-            appendLog("WEB CLIENT BOOTSTRAP ERROR: session credentials unavailable.")
-            return
-        }
-
-        codeArtsWebClientBootstrapInProgress = true
-        val storageKey = org.json.JSONObject.quote(CodeArtsWebClientBootstrap.STORAGE_KEY)
-        view.evaluateJavascript("window.localStorage.getItem($storageKey)") { encodedStoredState ->
-            try {
-                val existingState = runCatching {
-                    JSONTokener(encodedStoredState).nextValue() as? String
-                }.getOrNull()
-                val nextState = CodeArtsWebClientBootstrap.mergeServerState(
-                    existingStateJson = existingState,
-                    serverUrl = SERVER_URL,
-                    username = username,
-                    password = password,
+    private fun serveCodeArtsWorkbenchRoute(route: CodeArtsFrontendRoute): WebResourceResponse {
+        val headers = mapOf("Cache-Control" to "no-store")
+        return when (route) {
+            CodeArtsFrontendRoute.INDEX ->
+                assetResponse("codearts/index.html", "text/html", headers)
+            CodeArtsFrontendRoute.STYLESHEET ->
+                assetResponse("codearts/codearts.css", "text/css", headers)
+            CodeArtsFrontendRoute.SCRIPT ->
+                assetResponse("codearts/codearts.js", "application/javascript", headers)
+            CodeArtsFrontendRoute.FAVICON ->
+                WebResourceResponse(
+                    "image/x-icon", null, 200, "OK", headers, ByteArrayInputStream(ByteArray(0)),
                 )
-                val encodedNextState = org.json.JSONObject.quote(nextState)
-                view.evaluateJavascript(
-                    "window.localStorage.setItem($storageKey, $encodedNextState); true",
-                ) {
-                    codeArtsWebClientBootstrapApplied = true
-                    codeArtsWebClientBootstrapInProgress = false
-                    appendLog("已将 CodeArts 本地服务连接配置写入 WebView，并刷新页面建立认证连接。")
-                    view.post { view.reload() }
+            CodeArtsFrontendRoute.OPENAPI_DOCUMENT -> {
+                val paths = RuntimeLayout.from(this)
+                val document = CodeArtsOpenApiFiles.documentFile(paths.rootfs)
+                if (document.isFile && document.length() > 0L) {
+                    WebResourceResponse(
+                        "text/plain",
+                        "UTF-8",
+                        200,
+                        "OK",
+                        headers,
+                        document.inputStream().buffered(),
+                    )
+                } else {
+                    val missing = """{"error":"CodeArts API description is not available yet. The service launcher runs codearts generate before starting the server."}"""
+                    WebResourceResponse(
+                        "application/json",
+                        "UTF-8",
+                        503,
+                        "Service Unavailable",
+                        headers,
+                        ByteArrayInputStream(missing.toByteArray(Charsets.UTF_8)),
+                    )
                 }
-            } catch (error: Exception) {
-                codeArtsWebClientBootstrapInProgress = false
-                showStatus(
-                    "无法初始化 CodeArts Web 管理页面",
-                    "${error.message ?: error.javaClass.simpleName}\n请复制应用日志以便定位。",
-                )
-                appendLog("WEB CLIENT BOOTSTRAP ERROR: ${error.javaClass.simpleName}: ${error.message}")
             }
         }
+    }
+
+    private fun assetResponse(
+        assetPath: String,
+        mimeType: String,
+        headers: Map<String, String>,
+    ): WebResourceResponse {
+        val stream = assets.open(assetPath)
+        return WebResourceResponse(mimeType, "UTF-8", 200, "OK", headers, stream)
     }
 
     private fun beginStartup() {
@@ -458,9 +458,8 @@ class MainActivity : ComponentActivity() {
                 if (connected) {
                     appendLog("CodeArts Web 服务已在 127.0.0.1:4096 监听，正在打开管理页面。")
                     statusPanel.visibility = View.GONE
-                    codeArtsWebClientBootstrapApplied = false
-                    codeArtsWebClientBootstrapInProgress = false
                     webView.visibility = View.INVISIBLE
+                    appendLog("加载 CodeArtsAndroid 原生工作台；OpenCode 内置网页不再作为产品界面展示。")
                     webView.loadUrl(SERVER_URL)
                 } else {
                     val detail = RuntimeStatus.lastError
