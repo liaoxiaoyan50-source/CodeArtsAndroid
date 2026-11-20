@@ -7,7 +7,7 @@ body{display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-botto
 .brand-mark{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#45d6bc;color:#072c2d;font-size:21px;font-weight:900;flex:none}
 .terminal-brand strong{display:block;font-size:13px;white-space:nowrap}
 .terminal-brand small{display:block;color:#90a3bd;font-size:10px;margin-top:3px;white-space:nowrap}
-button{border:1px solid #3d746e;background:#173a46;color:#baf5e9;border-radius:9px;padding:8px 10px;font-size:12px;font-weight:650}
+.terminal-actions{display:flex;align-items:center;gap:5px;flex:none}.terminal-actions button{padding:7px 8px;white-space:nowrap}button{border:1px solid #3d746e;background:#173a46;color:#baf5e9;border-radius:9px;padding:8px 10px;font-size:12px;font-weight:650}
 #terminal-container{flex:1;min-height:0;min-width:0;padding:8px 5px 5px;background:#080e18}
 .xterm{height:100%;width:100%;padding:0}
 .xterm-viewport{overflow-y:auto!important}
