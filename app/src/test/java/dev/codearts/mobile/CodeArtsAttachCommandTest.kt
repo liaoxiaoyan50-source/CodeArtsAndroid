@@ -8,7 +8,7 @@ class CodeArtsAttachCommandTest {
     @Test fun launchesTheOfficialAttachTuiAgainstThePhoneLocalServer() {
         val command = CodeArtsAttachCommand.build("/root/.codeartsdoer/installers/codearts")
 
-        assertTrue(command.contains("codearts attach"))
+        assertTrue(command.contains(" attach ${CodeArtsAttachCommand.SERVER_URL}"))
         assertTrue(command.contains("http://127.0.0.1:4096"))
         assertTrue(command.contains("--dir /workspace"))
     }
