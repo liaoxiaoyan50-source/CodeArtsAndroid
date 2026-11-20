@@ -36,7 +36,13 @@ export LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color TMPDIR=/tmp
 
 CLI_BIN="$HOME/.codeartsdoer/installers/codearts"
 if ! command -v script >/dev/null 2>&1; then
-  echo "Missing util-linux script(1); reinstall/update the local CodeArts runtime."
+  echo "[CodeArtsAndroid] util-linux script(1) is missing; installing the PTY helper for this existing Ubuntu runtime…"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y --no-install-recommends util-linux
+fi
+if ! command -v script >/dev/null 2>&1; then
+  echo "util-linux installation completed without script(1); cannot start the official TUI."
   exit 31
 fi
 if [ -z "${CODEARTS_SERVER_USERNAME:-}" ] || [ -z "${CODEARTS_SERVER_PASSWORD:-}" ]; then
