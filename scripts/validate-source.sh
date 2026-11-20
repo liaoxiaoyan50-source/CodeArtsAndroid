@@ -17,6 +17,7 @@ node --check "$ROOT/app/src/main/assets/codearts/codearts.js"
 node --check "$ROOT/app/src/main/assets/terminal/terminal.js"
 test -s "$ROOT/app/src/main/assets/terminal/xterm.js"
 test -s "$ROOT/app/src/main/assets/terminal/xterm.css"
+test -s "$ROOT/app/src/main/assets/terminal/xterm-LICENSE"
 if grep -RniE 'opencode|open code' "$ROOT/app/src/main/assets/codearts"; then
   echo "FAIL: native CodeArts workbench assets must not contain OpenCode branding." >&2
   exit 1
