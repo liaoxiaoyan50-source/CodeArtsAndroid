@@ -6,6 +6,7 @@ internal enum class CodeArtsFrontendRoute {
     INDEX,
     STYLESHEET,
     SCRIPT,
+    FAVICON,
     OPENAPI_DOCUMENT,
 }
 
@@ -27,6 +28,7 @@ internal object CodeArtsFrontendRouter {
             "/", "/index.html" -> CodeArtsFrontendRoute.INDEX
             "/codearts.css" -> CodeArtsFrontendRoute.STYLESHEET
             "/codearts.js" -> CodeArtsFrontendRoute.SCRIPT
+            "/favicon.ico" -> CodeArtsFrontendRoute.FAVICON
             "/__codearts/openapi" -> CodeArtsFrontendRoute.OPENAPI_DOCUMENT
             else -> null
         }
@@ -156,4 +158,10 @@ internal data class CodeArtsOpenApiSummary(
             return -1
         }
     }
+}
+
+
+internal object CodeArtsOpenApiFiles {
+    fun documentFile(rootfs: java.io.File): java.io.File =
+        java.io.File(rootfs, "root/.codeartsdoer/cli-data/codearts-openapi.raw")
 }
