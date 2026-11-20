@@ -32,6 +32,10 @@ export USERPROFILE=/root
 export USER=root
 export LOGNAME=root
 export XDG_CONFIG_HOME=/root/.config
+export KERNEL_CONFIG_DIR=/root/.codeartsdoer
+export KERNEL_DATA_DIR=/root/.codeartsdoer/cli-data
+export OPENCODE_CONFIG=/root/.codeartsdoer/codearts_cli.json
+export OPENCODE_CONFIG_FILE=codearts_cli.json,codearts_cli.jsonc
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.codeartsdoer/installers"
 export LANG=C.UTF-8
 export LC_ALL=C.UTF-8
@@ -41,11 +45,24 @@ export TMPDIR=/tmp
 SETTINGS_FILE="$HOME/.codeartsdoer/cli-data/settings.json"
 echo "[CodeArts preflight] uid=$(id -u) user=$(id -un)"
 echo "[CodeArts preflight] HOME=$HOME USERPROFILE=$USERPROFILE XDG_CONFIG_HOME=$XDG_CONFIG_HOME"
+echo "[CodeArts preflight] KERNEL_CONFIG_DIR=$KERNEL_CONFIG_DIR KERNEL_DATA_DIR=$KERNEL_DATA_DIR"
 echo "[CodeArts preflight] PWD=$PWD physical_pwd=$(pwd -P)"
 echo "[CodeArts preflight] workspace_realpath=$(readlink -f /workspace)"
 if [ -r "$SETTINGS_FILE" ]; then
   echo "[CodeArts preflight] settings_file=$SETTINGS_FILE"
   grep -E '"enabled"[[:space:]]*:' "$SETTINGS_FILE" | head -n 1 || true
+  if sed -n '/"folderTrust"/,/}/p' "$SETTINGS_FILE" | grep -Eq '"enabled"[[:space:]]*:[[:space:]]*true'; then
+    echo "[CodeArts preflight] security.folderTrust.enabled=true"
+  elif sed -n '/"folderTrust"/,/}/p' "$SETTINGS_FILE" | grep -Eq '"enabled"[[:space:]]*:[[:space:]]*false'; then
+    echo "[CodeArts preflight] security.folderTrust.enabled=false"
+  else
+    echo "[CodeArts preflight] security.folderTrust.enabled=default(true)"
+  fi
+  if grep -Fq '"/workspace"' "$SETTINGS_FILE" || grep -Fq '"/workspace"' "$SETTINGS_FILE"; then
+    echo "[CodeArts preflight] security.trustedFolders contains /workspace=true"
+  else
+    echo "[CodeArts preflight] security.trustedFolders contains /workspace=false"
+  fi
 else
   echo "[CodeArts preflight] settings_file_missing_or_unreadable=$SETTINGS_FILE"
 fi
