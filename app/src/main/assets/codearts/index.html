@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0d1424">
+  <title>华为云码道 · 本地工作台</title>
+  <link rel="stylesheet" href="/codearts.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">码</div>
+        <div class="brand-copy">
+          <strong>华为云码道</strong>
+          <span>CodeArts Agent · 本地工作台</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span id="server-status" class="status-pill pending"><i></i>正在检查本地服务</span>
+        <button id="refresh-button" class="icon-button" type="button" aria-label="刷新">↻</button>
+      </div>
+    </header>
+
+    <div class="body-layout">
+      <aside class="sidebar">
+        <div class="nav-caption">工作空间</div>
+        <button class="nav-item active" data-view="overview"><span class="nav-icon">⌂</span><span>工作台</span></button>
+        <button class="nav-item" data-view="api"><span class="nav-icon">◇</span><span>服务能力</span><span id="api-count-badge" class="nav-count">—</span></button>
+        <div class="sidebar-divider"></div>
+        <div class="nav-caption">本地运行环境</div>
+        <div class="runtime-card">
+          <span class="runtime-dot"></span>
+          <div><strong>Ubuntu 24.04 ARM64</strong><small>PRoot 本地运行时</small></div>
+        </div>
+        <div class="runtime-card">
+          <span class="runtime-dot"></span>
+          <div><strong>CodeArts CLI</strong><small id="cli-version">正在读取版本</small></div>
+        </div>
+        <div class="sidebar-footer">
+          <span class="footer-mark">C</span>
+          <div><strong>CodeArtsAndroid</strong><small>本地开发环境</small></div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <section id="view-overview" class="view active">
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow">CODEARTS AGENT · LOCAL</div>
+              <h1>本地开发工作台</h1>
+              <p>华为云码道 CLI 正在 Android 本地环境中运行。</p>
+            </div>
+            <span class="local-badge"><span></span>仅本机访问</span>
+          </div>
+
+          <section class="hero-panel">
+            <div class="hero-copy">
+              <div class="hero-kicker">YOUR LOCAL AI DEVELOPMENT ENVIRONMENT</div>
+              <h2>让开发任务在<br><em>本地工作空间</em>中运行</h2>
+              <p>当前工作目录、CLI 运行时和本地服务状态都由 CodeArtsAndroid 管理。</p>
+              <button id="discover-api" class="primary-button" type="button">检查 CodeArts 服务能力 <span>→</span></button>
+            </div>
+            <div class="hero-orbit" aria-hidden="true">
+              <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+              <div class="orbit-core">码</div><div class="orbit-node node-one"></div><div class="orbit-node node-two"></div>
+            </div>
+          </section>
+
+          <div class="section-title"><div><h2>运行环境</h2><p>来自当前设备本地运行时</p></div></div>
+          <div class="info-grid">
+            <article class="info-card"><div class="card-label">服务地址</div><div class="card-value">127.0.0.1:4096</div><div class="card-note">CodeArts 本地 API 服务</div></article>
+            <article class="info-card"><div class="card-label">工作目录</div><div class="card-value">/workspace</div><div class="card-note">Android 应用工作空间映射</div></article>
+            <article class="info-card"><div class="card-label">运行时</div><div class="card-value">Ubuntu 24.04</div><div class="card-note">ARM64 · PRoot</div></article>
+            <article class="info-card"><div class="card-label">服务 API</div><div id="api-card-value" class="card-value">正在发现</div><div id="api-card-note" class="card-note">读取官方 codearts generate 输出</div></article>
+          </div>
+
+          <section class="notice-panel">
+            <div class="notice-icon">i</div>
+            <div><strong>关于本地工作台</strong><p>此界面由 CodeArtsAndroid 提供。后台仍运行华为云官方 CodeArts CLI；所有会话、模型、文件与智能体操作都将通过本机 CodeArts 服务 API 执行。此工作台不会把 OpenCode 网页作为产品界面加载。</p></div>
+          </section>
+        </section>
+
+        <section id="view-api" class="view">
+          <div class="page-heading compact">
+            <div><div class="eyebrow">SERVER DISCOVERY</div><h1>CodeArts 服务能力</h1><p>根据当前安装版本的官方 OpenAPI 描述自动发现接口。</p></div>
+          </div>
+          <div class="api-toolbar">
+            <div class="search-box"><span>⌕</span><input id="api-search" type="search" placeholder="搜索接口、功能或路径"></div>
+            <div class="filter-group">
+              <button class="filter-button active" data-filter="all">全部</button>
+              <button class="filter-button" data-filter="read">读取</button>
+              <button class="filter-button" data-filter="write">写入</button>
+            </div>
+          </div>
+          <div class="api-layout">
+            <div id="api-list" class="api-list"><div class="empty-state">正在读取 CodeArts OpenAPI 描述…</div></div>
+            <div id="api-detail" class="api-detail"><div class="empty-state detail-empty"><div class="empty-symbol">◇</div><strong>选择一项服务能力</strong><p>查看接口说明、参数和响应。写入类操作需要再次确认。</p></div></div>
+          </div>
+        </section>
+
+        <footer class="page-footer"><span>华为云码道 CLI · Android 本地工作台</span><span id="api-doc-state">正在读取本地服务描述</span></footer>
+      </main>
+    </div>
+  </div>
+  <script src="/codearts.js"></script>
+</body>
+</html>
