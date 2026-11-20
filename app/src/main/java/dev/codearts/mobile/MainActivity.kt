@@ -185,17 +185,6 @@ class MainActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
-                val frontendRoute = CodeArtsFrontendRouter.resolve(
-                    method = request.method,
-                    scheme = uri.scheme.orEmpty(),
-                    host = uri.host.orEmpty(),
-                    port = uri.port,
-                    path = uri.path.orEmpty(),
-                )
-                if (frontendRoute != null) {
-                    return serveCodeArtsWorkbenchRoute(frontendRoute)
-                }
-
                 // Preserve the narrow PTY compatibility response for the official CodeArts API.
                 if (!PtyShellApiCompatibility.shouldIntercept(
                         method = request.method,
@@ -238,12 +227,7 @@ class MainActivity : ComponentActivity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
-                if (isLocalTerminal(uri)) return false
                 if (isLocalServer(uri)) return false
-                if (OfficialWorkWebPolicy.shouldKeepInWebView(uri.scheme.orEmpty(), uri.host.orEmpty())) {
-                    removeLocalTerminalBridge()
-                    return false
-                }
                 if (uri.scheme == "https") {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     return true
@@ -265,33 +249,22 @@ class MainActivity : ComponentActivity() {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
-                val current = url?.let(Uri::parse)
-                if (current != null && !isLocalTerminal(current)) {
-                    stopLocalAttachSession()
-                    removeLocalTerminalBridge()
-                }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
                 val currentUrl = url?.let(Uri::parse)
-                if (currentUrl != null &&
-                    (isLocalServer(currentUrl) ||
-                        isLocalTerminal(currentUrl) ||
-                        OfficialWorkWebPolicy.shouldKeepInWebView(
-                            currentUrl.scheme.orEmpty(),
-                            currentUrl.host.orEmpty(),
-                        ))
-                ) {
+                if (currentUrl != null && isLocalServer(currentUrl)) {
                     view.visibility = View.VISIBLE
                 }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                 if (request.isForMainFrame) {
-                    removeLocalTerminalBridge()
-                    val title = if (localMode) "本地 CodeArts TUI 加载失败" else "官方 CodeArts WorkWeb 加载失败"
-                    showStatus(title, "${error.description}\n请检查网络后重试。")
+                    showStatus(
+                        "本地 CodeArts Web 管理页面加载失败",
+                        "${error.description}\n\n请求地址：${CodeArtsLocalWebEntry.HOME_URL}\n请检查本地 CLI 服务日志。未使用自制页面替代。",
+                    )
                     appendLog("WEBVIEW ERROR: ${error.description}")
                 }
             }
