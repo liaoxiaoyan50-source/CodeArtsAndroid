@@ -339,6 +339,37 @@ class MainActivity : ComponentActivity() {
                         ByteArrayInputStream(missing.toByteArray(Charsets.UTF_8)),
                     )
                 }
+            },
+            CodeArtsFrontendRoute.OPENAPI_SUMMARY -> {
+                val paths = RuntimeLayout.from(this)
+                val document = CodeArtsOpenApiFiles.documentFile(paths.rootfs)
+                val summary = if (document.isFile && document.length() > 0L) {
+                    runCatching {
+                        CodeArtsOpenApiSummary.parse(document.readText(Charsets.UTF_8))
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                if (summary != null) {
+                    WebResourceResponse(
+                        "application/json",
+                        "UTF-8",
+                        200,
+                        "OK",
+                        headers,
+                        ByteArrayInputStream(summary.toJson().toByteArray(Charsets.UTF_8)),
+                    )
+                } else {
+                    val missing = """{"error":"The installed CodeArts CLI did not provide a parseable OpenAPI description."}"""
+                    WebResourceResponse(
+                        "application/json",
+                        "UTF-8",
+                        503,
+                        "Service Unavailable",
+                        headers,
+                        ByteArrayInputStream(missing.toByteArray(Charsets.UTF_8)),
+                    )
+                }
             }
         }
     }
