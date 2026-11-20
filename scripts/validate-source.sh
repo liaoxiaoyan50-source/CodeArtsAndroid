@@ -22,8 +22,8 @@ if grep -RniE 'devcloud.cn-north-4.huaweicloud.com/chat/home|codearts attach|xte
   echo "FAIL: obsolete cloud WorkWeb or local TUI assets remain in the APK source." >&2
   exit 1
 fi
-if grep -Fq 'codearts generate' "$ROOT/app/src/main/assets/runtime/start-codearts.sh"; then
-  echo "FAIL: unused OpenAPI generation must not delay the built-in Web UI startup." >&2
+if ! grep -Fq 'timeout 30s "$CLI_BIN" generate' "$ROOT/app/src/main/assets/runtime/start-codearts.sh"; then
+  echo "FAIL: the installed CLI's OpenAPI contract must be exported for local UI integration." >&2
   exit 1
 fi
 
