@@ -11,7 +11,6 @@ object RuntimeLayout {
         val rootfs: File,
         val workspace: File,
         val launcher: File,
-        val attachLauncher: File,
         val bootstrapLauncher: File,
         val bootstrapScript: File,
         val log: File,
@@ -28,7 +27,6 @@ object RuntimeLayout {
             rootfs = File(runtime, "rootfs"),
             workspace = File(context.filesDir, "workspaces/default"),
             launcher = File(runtime, "start-codearts.sh"),
-            attachLauncher = File(runtime, "attach-codearts-tui.sh"),
             bootstrapLauncher = File(runtime, "bootstrap-codearts-runtime.sh"),
             bootstrapScript = File(runtime, "bootstrap-codearts.sh"),
             log = File(context.filesDir, "logs/codearts-serve.log"),
@@ -49,7 +47,6 @@ object RuntimeLayout {
         ).forEach { it.mkdirs() }
 
         copyAssetIfChanged(context, "runtime/start-codearts.sh", paths.launcher)
-        copyAssetIfChanged(context, "runtime/attach-codearts-tui.sh", paths.attachLauncher)
         copyAssetIfChanged(context, "runtime/bootstrap-codearts-runtime.sh", paths.bootstrapLauncher)
         copyAssetIfChanged(context, "runtime/bootstrap-codearts.sh", paths.bootstrapScript)
         return paths
