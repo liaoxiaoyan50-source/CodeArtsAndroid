@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { showCredentialDialog() }
         }
         workspaceTrustButton = Button(this).apply {
-            text = "信任此运行环境并继续"
+            text = "只信任 /workspace 并继续"
             visibility = View.GONE
             setOnClickListener { showWorkspaceTrustDialog() }
         }
