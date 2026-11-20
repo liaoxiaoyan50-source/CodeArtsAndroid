@@ -1,5 +1,6 @@
 package dev.codearts.mobile
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal enum class CodeArtsFrontendRoute {
@@ -8,6 +9,7 @@ internal enum class CodeArtsFrontendRoute {
     SCRIPT,
     FAVICON,
     OPENAPI_DOCUMENT,
+    OPENAPI_SUMMARY,
 }
 
 /**
@@ -30,6 +32,7 @@ internal object CodeArtsFrontendRouter {
             "/codearts.js" -> CodeArtsFrontendRoute.SCRIPT
             "/favicon.ico" -> CodeArtsFrontendRoute.FAVICON
             "/__codearts/openapi" -> CodeArtsFrontendRoute.OPENAPI_DOCUMENT
+            "/__codearts/openapi-summary" -> CodeArtsFrontendRoute.OPENAPI_SUMMARY
             else -> null
         }
     }
@@ -57,6 +60,30 @@ internal data class CodeArtsOpenApiSummary(
     val tags: List<String>,
     val operations: List<CodeArtsApiOperation>,
 ) {
+    fun toJson(): String = JSONObject()
+        .put("openApiVersion", openApiVersion)
+        .put("title", title)
+        .put("version", version)
+        .put("operationCount", operationCount)
+        .put("tags", JSONArray(tags))
+        .put(
+            "operations",
+            JSONArray().apply {
+                operations.forEach { operation ->
+                    put(
+                        JSONObject()
+                            .put("method", operation.method)
+                            .put("path", operation.path)
+                            .put("operationId", operation.operationId)
+                            .put("summary", operation.summary)
+                            .put("tags", JSONArray(operation.tags))
+                            .put("readOnly", operation.readOnly),
+                    )
+                }
+            },
+        )
+        .toString()
+        
     companion object {
         private val HTTP_METHODS = setOf("get", "post", "put", "patch", "delete", "head", "options")
 
