@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -104,9 +105,12 @@ internal class CodeArtsAttachSession(
             }
         }
         Thread({
-            runCatching { child.waitFor() }
-            if (child.isAlive) child.destroy()
-            if (child.isAlive) child.destroyForcibly()
+            val exited = runCatching { child.waitFor(700, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+            if (!exited) {
+                child.destroy()
+                val stopped = runCatching { child.waitFor(250, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+                if (!stopped && child.isAlive) child.destroyForcibly()
+            }
             if (process === child) process = null
         }, "codearts-attach-stop").apply {
             isDaemon = true
