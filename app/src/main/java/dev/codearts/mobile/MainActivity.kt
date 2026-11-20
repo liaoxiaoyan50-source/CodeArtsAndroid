@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var retryButton: Button
     private lateinit var credentialButton: Button
     private lateinit var workspaceTrustButton: Button
+    private lateinit var modeButton: TextView
+    private var localMode = false
     private val polling = AtomicBoolean(false)
     private val installing = AtomicBoolean(false)
     private val liveLog = RuntimeLogBuffer(MAX_VISIBLE_LOG_LINES)
@@ -63,7 +66,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         RuntimeLayout.ensureDirectories(this)
         buildUi()
-        beginStartup()
+        loadOfficialWorkWeb()
     }
 
     private fun buildUi() {
@@ -142,8 +145,26 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { showWorkspaceTrustDialog() }
         }
         retryButton = Button(this).apply {
-            text = "重新检测并启动"
-            setOnClickListener { beginStartup() }
+            text = "重新加载官方工作台"
+            setOnClickListener {
+                if (localMode) beginStartup() else loadOfficialWorkWeb()
+            }
+        }
+        modeButton = TextView(this).apply {
+            text = "本地 CLI"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(24).toFloat()
+                setColor(Color.rgb(24, 48, 65))
+                setStroke(dp(1), Color.rgb(69, 214, 188))
+            }
+            elevation = dp(6).toFloat()
+            contentDescription = "切换官方云端工作台和本地 CodeArts CLI"
+            setOnClickListener { toggleProductMode() }
         }
 
         statusPanel.addView(statusTitle, LinearLayout.LayoutParams(-1, -2))
@@ -163,8 +184,14 @@ class MainActivity : ComponentActivity() {
         root.addView(webView, FrameLayout.LayoutParams(-1, -1))
         root.addView(statusPanel, FrameLayout.LayoutParams(-1, -1))
         root.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP))
+        root.addView(
+            modeButton,
+            FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+                setMargins(0, 0, dp(16), dp(18))
+            },
+        )
         setContentView(root)
-        appendLog("CodeArtsAndroid 已启动，正在检查 PRoot / Ubuntu / CodeArts CLI。")
+        appendLog("CodeArtsAndroid 已启动，默认加载华为云官方 CodeArts WorkWeb。")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -181,7 +208,7 @@ class MainActivity : ComponentActivity() {
             safeBrowsingEnabled = true
         }
         android.webkit.CookieManager.getInstance().setAcceptCookie(true)
-        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         webView.webViewClient = object : WebViewClient() {
@@ -241,6 +268,9 @@ class MainActivity : ComponentActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (isLocalServer(uri)) return false
+                if (OfficialWorkWebPolicy.shouldKeepInWebView(uri.scheme.orEmpty(), uri.host.orEmpty())) {
+                    return false
+                }
                 if (uri.scheme == "https") {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     return true
@@ -267,14 +297,21 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
                 val currentUrl = url?.let(Uri::parse)
-                if (currentUrl != null && isLocalServer(currentUrl)) {
+                if (currentUrl != null &&
+                    (isLocalServer(currentUrl) ||
+                        OfficialWorkWebPolicy.shouldKeepInWebView(
+                            currentUrl.scheme.orEmpty(),
+                            currentUrl.host.orEmpty(),
+                        ))
+                ) {
                     view.visibility = View.VISIBLE
                 }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                 if (request.isForMainFrame) {
-                    showStatus("本地 Web 页面加载失败", "${error.description}\n请查看下方日志并重试。")
+                    val title = if (localMode) "本地 CodeArts CLI 页面加载失败" else "官方 CodeArts WorkWeb 加载失败"
+                    showStatus(title, "${error.description}\n请检查网络后重试。")
                     appendLog("WEBVIEW ERROR: ${error.description}")
                 }
             }
@@ -383,8 +420,36 @@ class MainActivity : ComponentActivity() {
         return WebResourceResponse(mimeType, "UTF-8", 200, "OK", headers, stream)
     }
 
+    private fun loadOfficialWorkWeb() {
+        localMode = false
+        modeButton.text = "本地 CLI"
+        retryButton.text = "重新加载官方工作台"
+        statusPanel.visibility = View.GONE
+        webView.visibility = View.VISIBLE
+        progress.visibility = View.VISIBLE
+        appendLog("加载华为云官方 CodeArts WorkWeb：${OfficialWorkWebPolicy.HOME_URL}")
+        webView.loadUrl(OfficialWorkWebPolicy.HOME_URL)
+    }
+
+    private fun toggleProductMode() {
+        if (localMode) {
+            loadOfficialWorkWeb()
+            return
+        }
+        localMode = true
+        modeButton.text = "官方工作台"
+        retryButton.text = "重新检测并启动本地 CLI"
+        Toast.makeText(
+            this,
+            "本地 CLI 使用手机内 Ubuntu 环境；官方 WorkWeb 使用华为云云端服务，两者独立运行。",
+            Toast.LENGTH_LONG,
+        ).show()
+        beginStartup()
+    }
+
     private fun beginStartup() {
         if (polling.get() || installing.get()) return
+        retryButton.text = "重新检测并启动本地 CLI"
         val paths = RuntimeLayout.ensureDirectories(this)
         val missing = RuntimeLayout.missingRequirements(paths)
         if (missing.isNotEmpty()) {
@@ -486,6 +551,10 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 polling.set(false)
                 progress.visibility = View.GONE
+                if (!localMode) {
+                    appendLog("本地 CLI 后台启动检查已结束；当前仍显示官方 WorkWeb。")
+                    return@runOnUiThread
+                }
                 if (connected) {
                     appendLog("CodeArts Web 服务已在 127.0.0.1:4096 监听，正在打开管理页面。")
                     statusPanel.visibility = View.GONE
