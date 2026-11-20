@@ -1,4 +1,5 @@
 @import url('data:text/css,');
+[hidden]{display:none!important}
 :root{color-scheme:dark;--bg:#0b1421;--panel:#101d2c;--panel-2:#132337;--panel-3:#182b40;--line:rgba(153,183,208,.14);--line-strong:rgba(153,183,208,.22);--text:#eaf2fa;--muted:#8da1b5;--soft:#b4c4d3;--teal:#42d1bb;--teal-2:#1da892;--blue:#79aef4;--danger:#ed777d;--shadow:0 18px 45px rgba(0,0,0,.22)}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:Inter,"Roboto","Noto Sans SC","Microsoft YaHei",sans-serif}
