@@ -1,31 +1,57 @@
 # CodeArtsAndroid
 
-独立 Android APK：**Android/Bionic ARM64 PRoot + Ubuntu 24.04 ARM64 + 华为云官方 CodeArts CLI serve + Android WebView**。
+CodeArtsAndroid 是一个 Android ARM64 本地运行壳：**Android/Bionic PRoot + Ubuntu 24.04 ARM64 + 华为云官方 CodeArts Agent CLI + Android 自带的 CodeArts 本地工作台**。
 
-主界面不是终端。App 在本地启动官方 `codearts serve`，然后由 Android WebView 加载官方管理页面：
+目标不是把 OpenCode Android 客户端打包进 APK，也不再把 CodeArts CLI 内嵌的 OpenCode 派生网页作为产品界面。Android WebView 加载 APK 自己的 CodeArts 工作台；后台仍运行官方 CodeArts CLI 和它的本地服务。
+
+## 架构
 
 ```text
-http://127.0.0.1:4096/
+Android APK
+  ├── CodeArts 本地工作台（WebView 资源随 APK 打包）
+  │     ├── 工作台概览
+  │     ├── 当前 CLI 版本的 API 能力目录
+  │     └── API 调用器（写入类操作二次确认）
+  │
+  └── Android 前台服务
+        └── Android linker64
+              └── Android ARM64 PRoot
+                    └── Ubuntu 24.04 ARM64
+                          ├── 官方 CodeArts CLI
+                          ├── codearts generate
+                          └── codearts serve --hostname 127.0.0.1 --port 4096
 ```
+
+官方文档将 `codearts serve` 定义为无界面服务器，并提供 `codearts attach` 作为客户端连接方式；同时提供 `codearts generate` 导出当前服务端 OpenAPI 描述和 JavaScript SDK 示例。因此 APK 不再把 `serve` 返回的 OpenCode 派生网页当作产品界面，而是依据当前 CLI 的实际 OpenAPI 描述构建本地工作台。
 
 ## 当前实现
 
-- Android Kotlin WebView 壳，WebView 仅允许访问本机 loopback 服务；外部 HTTPS 链接交给系统浏览器。
-- 构建时把 PRoot guest loader 作为 APK native library 打包到 `nativeLibraryDir`，以兼容 Android 10+ 对应用可写目录 ELF 执行的 W^X/SELinux 限制；首次启动按需下载并校验 Android/Bionic ARM64 PRoot 主程序和 Canonical Ubuntu 24.04 ARM64 rootfs。
-- 自动把官方 CodeArts CLI bootstrap 脚本放入 Ubuntu，并通过 PRoot 执行华为云官方安装脚本。
-- 自动检查 CLI 可执行文件，初始化成功后启动 `codearts serve --hostname 127.0.0.1 --port 4096`。
-- 前台服务维持本机 Web 服务；为每次服务会话生成临时认证凭据，并在日志中脱敏。
-- 根据 Android 当前网络更新 Ubuntu 的 DNS 配置。
+- Android Kotlin WebView 壳，首页、CSS、JavaScript 和应用标识来自 APK 内的 `app/src/main/assets/codearts/`，不加载 CLI 自带的 OpenCode 页面。
+- WebView 仍使用 `http://127.0.0.1:4096/` 同源入口。Android 只拦截工作台静态资源和 OpenAPI 描述地址；`/session`、`/provider`、`/pty` 等实际 API 请求继续交给官方 CodeArts 服务。
+- 服务启动前运行官方 `codearts generate`，将当前版本的接口描述保存到 `/root/.codeartsdoer/cli-data/codearts-openapi.raw`。工作台自动解析操作、路径、标签和读写类型。
+- API 调用器根据 OpenAPI 路径和请求结构显示参数；读取类请求可以直接执行，POST/PUT/PATCH/DELETE 等写入类请求需要二次确认。
+- 保留 PRoot guest loader、Ubuntu rootfs、官方 CLI 安装、AK/SK 加密保存、工作区信任和稳定 APK 签名流程。
+- 不启用 mDNS，不把服务绑定到局域网或公网。
 
-## 首次启动要求
+## 当前阶段边界
 
-Ubuntu rootfs 和 CodeArts CLI 不嵌入 APK。PRoot guest loader 随 APK 安装到 Android `nativeLibraryDir`，PRoot 主程序与 Ubuntu rootfs 首次启动时下载。首次运行需要可用网络，并下载运行时与官方 CLI 安装文件；Ubuntu rootfs 解压也需要额外存储空间。安装期间请保持应用在前台。若网络中断或安装失败，再次点击“重新检测并启动”会跳过已校验完成的组件，继续缺失部分。
+这次是前端迁移的第一阶段：移除了 OpenCode 品牌页面作为 APK 的入口，建立了 CodeArts 品牌的本地工作台，并接入当前 CLI 版本的 OpenAPI 自动发现和 API 调用器。
 
-官方 CLI 安装和运行要求以华为云文档为准；本工程使用 Ubuntu 24.04 ARM64。用户仍需完成自己的华为云账号授权。
+**原生聊天撰写区、多会话工作区、Agent/MCP 专用交互页面尚未完成。** 这些页面需要根据本机实际 `codearts generate` 输出的 schema 实现，不能再凭猜测复刻接口。当前 API 能力目录可以检查和调用该 CLI 实际发布的接口；后续将把验证过的核心接口整理成正式的 CodeArts 页面。
 
-## 构建
+## 首次启动
 
-使用 Android Studio 打开工程，安装 JDK 17 和 Android SDK 35。
+Ubuntu rootfs 和 CodeArts CLI 不嵌入 APK。PRoot guest loader 随 APK 安装到 Android `nativeLibraryDir`，PRoot 主程序与 Ubuntu rootfs 首次启动时下载。首次运行需要网络和额外存储空间。安装期间请保持应用在前台；网络中断后重新检测会跳过已完成并校验的组件。
+
+用户仍需在应用中配置自己的华为云 AK/SK。凭据使用 Android Keystore AES-GCM 加密保存，服务日志会对密钥脱敏。认证页面：
+
+https://codearts.huaweicloud.com/portal/settings/cli-auth
+
+工作区信任仅授权应用映射的 guest 路径 `/workspace`，不会把根目录或手机共享存储加入可信列表。
+
+## 构建与验证
+
+需要 JDK 17、Android SDK 35、Gradle 8.9、Node.js（用于前端语法检查）。
 
 ```bash
 bash ./scripts/prepare-proot-loader.sh
@@ -33,69 +59,15 @@ bash ./scripts/prepare-proot-loader.sh
 gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
 ```
 
-## GitHub Actions
+源码验证包含：
 
-推送到 main、创建 PR 或手动运行 Android APK Build workflow，都会执行源码验证、单元测试和 Debug APK 构建。main 分支构建成功后，会将 APK 发布为私有仓库 prerelease 资产。
+- Android PRoot 启动脚本和 CodeArts OpenAPI 导出顺序检查；
+- 前端 JavaScript 语法检查；
+- APK 内工作台资源不得出现 OpenCode 品牌字符串；
+- Kotlin 单元测试覆盖路由隔离、OpenAPI 文档提取和接口摘要。
 
-最新 APK：仓库 **Releases** 页面中的最新 `CodeArtsAndroid Debug APK` prerelease。
+GitHub Actions 会额外检查稳定签名证书指纹、APK 包名和 ARM64 PRoot guest loader。后续稳定版可在不卸载、不清除数据的情况下覆盖升级。
 
-## 本地服务安全
+## 本地安全
 
-服务只绑定 `127.0.0.1`，不启用 mDNS，也不绑定局域网或公网。请勿把本地服务地址通过反向代理或端口转发暴露到公网。PRoot 的 fake-root 不是 Android 内核安全边界。
-
-
-## CodeArts CLI authentication
-
-The app provides an in-app AK/SK configuration dialog. Obtain the credentials from the official CodeArts CLI authentication page:
-https://codearts.huaweicloud.com/portal/settings/cli-auth
-
-AK/SK are stored encrypted using Android Keystore AES-GCM. The service passes them as `CODEARTS_CLI_AK` and `CODEARTS_CLI_SK` environment variables to the CLI process and redacts them from captured logs. Never share AK/SK in chat or issue reports.
-
-
-## CodeArts CLI authentication
-
-The app provides an in-app AK/SK configuration dialog. Obtain the credentials from the official CodeArts CLI authentication page:
-https://codearts.huaweicloud.com/portal/settings/cli-auth
-
-AK/SK are stored encrypted using Android Keystore AES-GCM. The service passes them as `CODEARTS_CLI_AK` and `CODEARTS_CLI_SK` environment variables to the CLI process and redacts them from captured logs. Never share AK/SK in chat or issue reports.
-
-## CodeArts workspace trust
-
-CodeArts CLI 26.11.x uses two independent trust-related settings in `$KERNEL_DATA_DIR/settings.json`:
-
-- The legacy top-level `enabled` flag is the restricted-use mode described in Huawei's CLI FAQ.
-- The headless kernel's folder-trust gate uses `security.folderTrust.enabled` and `security.trustedFolders`.
-
-The Android app keeps the newer folder-trust gate enabled and adds only the guest path `/workspace` to `security.trustedFolders`. Existing trusted folders and unrelated settings are preserved. The app does **not** trust `/`, `/root`, or phone shared storage, and does not disable the separate `global.json` command approval policy. If the legacy top-level restricted-use flag is explicitly enabled, the app asks for consent before changing it to `false`, as documented by Huawei. PRoot is not an Android security boundary.
-
-The CodeArts service explicitly sets `KERNEL_CONFIG_DIR=/root/.codeartsdoer` and `KERNEL_DATA_DIR=/root/.codeartsdoer/cli-data`, matching the settings file managed by the app. Startup and post-exit logs report both trust mechanisms. Only trust project files whose source you trust.
-
-
-## Service startup diagnostics
-
-The service launcher now exports an explicit guest identity (`HOME=/root`, `USERPROFILE=/root`, `USER=root`, `LOGNAME=root`) and prints the effective guest working directory, real path of `/workspace`, and the `settings.json` enabled value before invoking the official CLI. If the service exits, the app appends the latest `kernel-codeartsdoer-incognito` log tail to the service log, with configured credentials redacted. This is intended to distinguish an Android-side settings write from the configuration actually visible inside the PRoot guest.
-
-## Upgrade and signing behavior
-
-The previous CI used the automatically generated debug keystore from each ephemeral GitHub runner. Those keys differ between runs, so Android correctly rejected an APK signed by a different key as an update.
-
-The build now caches `~/.android/debug.keystore` under a fixed GitHub Actions cache key. The debug APK therefore keeps the same signing certificate across future successful CI runs. This is a DEBUG-only signing key and must not be reused for production distribution.
-
-Because earlier APKs were already signed with runner-specific keys, the new build uses the separate package id `dev.codearts.mobile.stable`. Install it alongside the old `dev.codearts.mobile.debug` app; **do not uninstall the old app before the new one works**. Android keeps the old app and its private data intact. The stable app starts with a fresh private runtime, so it will download its own Ubuntu/CLI and you must enter AK/SK again. Once the stable app works, you can remove the old app. Subsequent stable APKs are signed with the cached key and will install as normal in-place updates.
-
-
-CI now explicitly configures the debug variant to use the cached `~/.android/debug.keystore` with alias `androiddebugkey`. Before publishing, the workflow compares the keystore certificate fingerprint with the final APK signer fingerprint and verifies the application ID. A mismatch fails the build instead of publishing an APK that would conflict during updates.
-
-Builds #117 and #118 predated this explicit binding and are not the final signer baseline. Use the first build that passes the keystore/APK fingerprint equality check as the stable installation baseline.
-
-
-## PTY shell endpoint compatibility
-
-Huawei CodeArts CLI 26.11.11 currently serves the embedded OpenCode-derived Web UI, but its `GET /pty/shells` route may fall through to the dynamic `/pty/:ptyID` validator (which rejects the literal `shells`). The Android WebView contains a narrowly scoped compatibility response for only `GET http://127.0.0.1:4096/pty/shells` and `localhost:4096`. It returns the OpenCode-compatible `[{path,name,acceptable}]` shape, generated from the Ubuntu guest's `/etc/shells` and installed shell files. All other local and external requests continue to the real CodeArts server unchanged.
-
-
-## Embedded Web client connection
-
-`codearts serve` starts the official CodeArts CLI server without a GUI. The embedded web client is a separate frontend and keeps its server list in WebView local storage. On each successful server start, Android now inserts or refreshes the `http://127.0.0.1:4096` entry with that session's temporary `CODEARTS_SERVER_USERNAME` / `CODEARTS_SERVER_PASSWORD`, then reloads the page so it connects automatically. Existing non-local server entries and project state are preserved; stale local credentials are replaced on the next start. No pairing link or manual password entry is required.
-
-**Current upstream branding note:** the Huawei CodeArts CLI 26.11.11 package currently renders a web client whose visible footer/title identifies as `OpenCode Desktop v1.19.6`. That branding comes from the CLI's bundled web-client assets, not from a separately installed OpenCode Android app. This Android wrapper does not yet rebrand those bundled assets.
+CodeArts 服务只绑定 `127.0.0.1`。官方文档明确提醒 `serve` 是本地开发服务，不应暴露到公网。PRoot 的 fake-root 不是 Android 内核安全边界。
