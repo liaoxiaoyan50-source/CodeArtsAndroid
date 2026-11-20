@@ -27,6 +27,10 @@ class CodeArtsFrontendRouterTest {
             CodeArtsFrontendRoute.OPENAPI_DOCUMENT,
             CodeArtsFrontendRouter.resolve("GET", "http", "127.0.0.1", 4096, "/__codearts/openapi"),
         )
+        assertEquals(
+            CodeArtsFrontendRoute.OPENAPI_SUMMARY,
+            CodeArtsFrontendRouter.resolve("GET", "http", "127.0.0.1", 4096, "/__codearts/openapi-summary"),
+        )
     }
 
     @Test fun doesNotInterceptRealCodeArtsApiCallsOrNonLocalOrigins() {
@@ -91,5 +95,16 @@ class CodeArtsOpenApiSummaryTest {
         val operations = CodeArtsOpenApiSummary.parse(document)?.operations.orEmpty()
         assertTrue(operations.first { it.method == "GET" }.readOnly)
         assertTrue(!operations.first { it.method == "POST" }.readOnly)
+    }
+}
+
+
+class CodeArtsOpenApiFilesTest {
+    @Test fun storesGeneratedOpenApiUnderTheActiveCodeArtsCliDataDirectory() {
+        val rootfs = java.io.File("/tmp/codearts-rootfs")
+        assertEquals(
+            java.io.File(rootfs, "root/.codeartsdoer/cli-data/codearts-openapi.raw"),
+            CodeArtsOpenApiFiles.documentFile(rootfs),
+        )
     }
 }
