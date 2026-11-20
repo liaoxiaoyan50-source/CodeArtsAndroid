@@ -87,3 +87,8 @@ Because earlier APKs were already signed with runner-specific keys, the new buil
 CI now explicitly configures the debug variant to use the cached `~/.android/debug.keystore` with alias `androiddebugkey`. Before publishing, the workflow compares the keystore certificate fingerprint with the final APK signer fingerprint and verifies the application ID. A mismatch fails the build instead of publishing an APK that would conflict during updates.
 
 Builds #117 and #118 predated this explicit binding and are not the final signer baseline. Use the first build that passes the keystore/APK fingerprint equality check as the stable installation baseline.
+
+
+## PTY shell endpoint compatibility
+
+Huawei CodeArts CLI 26.11.11 currently serves the embedded OpenCode-derived Web UI, but its `GET /pty/shells` route may fall through to the dynamic `/pty/:ptyID` validator (which rejects the literal `shells`). The Android WebView contains a narrowly scoped compatibility response for only `GET http://127.0.0.1:4096/pty/shells` and `localhost:4096`. It returns the OpenCode-compatible `[{path,name,acceptable}]` shape, generated from the Ubuntu guest's `/etc/shells` and installed shell files. All other local and external requests continue to the real CodeArts server unchanged.
