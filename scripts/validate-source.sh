@@ -11,6 +11,7 @@ bash -n "$ROOT/scripts/prepare-proot-loader.sh"
 bash -n "$ROOT/scripts/test-bootstrap-codearts-runtime.sh"
 bash -n "$ROOT/scripts/test-github-actions.sh"
 bash "$ROOT/scripts/test-runtime-assets.sh"
+bash "$ROOT/scripts/test-local-workbench.sh"
 
 MAIN_ACTIVITY="$ROOT/app/src/main/java/dev/codearts/mobile/MainActivity.kt"
 grep -Fq 'CodeArtsLocalWebEntry.HOME_URL' "$MAIN_ACTIVITY"
