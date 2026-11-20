@@ -90,6 +90,16 @@ class CodeArtsOpenApiSummaryTest {
         assertEquals("GET /health", summary?.operations?.single()?.label)
     }
 
+    @Test fun exportsCompactSummaryJsonForTheNativeDashboard() {
+        val document = """{"openapi":"3.1.0","info":{"title":"CodeArts","version":"26.11.11"},"paths":{"/session":{"get":{"summary":"List sessions","tags":["Session"]},"post":{"summary":"Create session","tags":["Session"]}}}}"""
+        val json = org.json.JSONObject(CodeArtsOpenApiSummary.parse(document)!!.toJson())
+
+        assertEquals("CodeArts", json.getString("title"))
+        assertEquals("26.11.11", json.getString("version"))
+        assertEquals(2, json.getInt("operationCount"))
+        assertEquals(2, json.getJSONArray("operations").length())
+    }
+
     @Test fun marksWriteOperationsSeparatelyFromReadOnlyOperations() {
         val document = """{"openapi":"3.1.0","info":{"title":"CodeArts","version":"1"},"paths":{"/session":{"get":{},"post":{}}}}"""
         val operations = CodeArtsOpenApiSummary.parse(document)?.operations.orEmpty()
