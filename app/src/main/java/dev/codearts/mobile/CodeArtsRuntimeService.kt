@@ -48,17 +48,20 @@ class CodeArtsRuntimeService : Service() {
         }
 
         val workspaceTrustSettings = CodeArtsWorkspaceTrustSettings.settingsFile(paths.rootfs)
-        val restrictedModeEnabled = runCatching {
-            CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(workspaceTrustSettings)
+        val trustConfirmationRequired = runCatching {
+            CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(
+                workspaceTrustSettings,
+                CodeArtsWorkspaceTrustSettings.GUEST_WORKSPACE_PATH,
+            )
         }.getOrElse { error ->
             RuntimeStatus.lastError = "无法读取 CodeArts 工作区信任设置：${error.message}"
             RuntimeStatus.lastExitCode = 1
             stopSelf()
             return
         }
-        if (restrictedModeEnabled) {
+        if (trustConfirmationRequired) {
             RuntimeStatus.lastError =
-                "CodeArts CLI 信任设置缺失或受限模式已启用，当前 /workspace 尚未获信任。请在应用界面查看并确认工作区信任设置。"
+                "CodeArts CLI 的 /workspace 尚未加入 security.trustedFolders，或旧版受限模式仍开启。请在应用界面确认只信任 /workspace。"
             RuntimeStatus.lastExitCode = 0
             stopSelf()
             return
@@ -85,9 +88,16 @@ class CodeArtsRuntimeService : Service() {
                         appendLine("CLI home: /root/.codeartsdoer")
                         appendLine("Workspace: /workspace")
                         appendLine("Trust settings: ${workspaceTrustSettings.absolutePath}")
-                        val enabled = CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(workspaceTrustSettings)
-                        appendLine("Restricted mode enabled: $enabled")
-                        appendLine("Expected trusted-mode setting: enabled=false")
+                        val legacyRestricted = CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(workspaceTrustSettings)
+                        val folderTrustEnabled = CodeArtsWorkspaceTrustSettings.isFolderTrustEnabled(workspaceTrustSettings)
+                        val workspaceTrusted = CodeArtsWorkspaceTrustSettings.isWorkspaceTrusted(
+                            workspaceTrustSettings,
+                            CodeArtsWorkspaceTrustSettings.GUEST_WORKSPACE_PATH,
+                        )
+                        appendLine("Legacy restricted mode enabled: $legacyRestricted")
+                        appendLine("security.folderTrust.enabled: $folderTrustEnabled")
+                        appendLine("security.trustedFolders contains /workspace: $workspaceTrusted")
+                        appendLine("Expected: legacy enabled=false; folderTrust enabled=true; /workspace listed")
                     }.toByteArray(Charsets.UTF_8),
                 )
             }
@@ -197,10 +207,21 @@ class CodeArtsRuntimeService : Service() {
                 writer.newLine()
                 writer.appendLine("=== Post-exit CodeArts diagnostics ===")
                 writer.appendLine("Host-visible settings file: ${settingsFile.absolutePath}")
-                val enabled = runCatching {
+                val legacyRestricted = runCatching {
                     CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settingsFile)
                 }.getOrNull()
-                writer.appendLine("Host-visible restricted mode enabled after exit: ${enabled ?: "unavailable"}")
+                val folderTrustEnabled = runCatching {
+                    CodeArtsWorkspaceTrustSettings.isFolderTrustEnabled(settingsFile)
+                }.getOrNull()
+                val workspaceTrusted = runCatching {
+                    CodeArtsWorkspaceTrustSettings.isWorkspaceTrusted(
+                        settingsFile,
+                        CodeArtsWorkspaceTrustSettings.GUEST_WORKSPACE_PATH,
+                    )
+                }.getOrNull()
+                writer.appendLine("Host-visible legacy restricted mode after exit: ${legacyRestricted ?: "unavailable"}")
+                writer.appendLine("Host-visible security.folderTrust.enabled after exit: ${folderTrustEnabled ?: "unavailable"}")
+                writer.appendLine("Host-visible trustedFolders contains /workspace after exit: ${workspaceTrusted ?: "unavailable"}")
 
                 if (latestKernelLog == null) {
                     writer.appendLine("No kernel-codeartsdoer-incognito log file found.")
