@@ -518,7 +518,7 @@ class MainActivity : ComponentActivity() {
         attachSession = null
         previous?.stop()
         Thread({
-            Thread.sleep(650)
+            Thread.sleep(1_100)
             runOnUiThread {
                 if (localMode && localTerminalLoaded) startLocalAttachSession()
             }
