@@ -16,7 +16,7 @@ internal object PtyShellApiCompatibility {
             scheme.equals("http", ignoreCase = true) &&
             (host.equals("127.0.0.1", ignoreCase = true) ||
                 host.equals("localhost", ignoreCase = true)) &&
-            port == 4096 &&
+            port == CodeArtsLocalWebEntry.PORT &&
             path == "/pty/shells"
     }
 }
