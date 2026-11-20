@@ -339,7 +339,7 @@ class MainActivity : ComponentActivity() {
                         ByteArrayInputStream(missing.toByteArray(Charsets.UTF_8)),
                     )
                 }
-            },
+            }
             CodeArtsFrontendRoute.OPENAPI_SUMMARY -> {
                 val paths = RuntimeLayout.from(this)
                 val document = CodeArtsOpenApiFiles.documentFile(paths.rootfs)
