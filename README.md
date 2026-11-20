@@ -52,14 +52,23 @@ https://codearts.huaweicloud.com/portal/settings/cli-auth
 AK/SK are stored encrypted using Android Keystore AES-GCM. The service passes them as `CODEARTS_CLI_AK` and `CODEARTS_CLI_SK` environment variables to the CLI process and redacts them from captured logs. Never share AK/SK in chat or issue reports.
 
 
+## CodeArts CLI authentication
+
+The app provides an in-app AK/SK configuration dialog. Obtain the credentials from the official CodeArts CLI authentication page:
+https://codearts.huaweicloud.com/portal/settings/cli-auth
+
+AK/SK are stored encrypted using Android Keystore AES-GCM. The service passes them as `CODEARTS_CLI_AK` and `CODEARTS_CLI_SK` environment variables to the CLI process and redacts them from captured logs. Never share AK/SK in chat or issue reports.
+
 ## CodeArts workspace trust
 
-Huawei Cloud documents the CLI restricted-use flag at `/root/.codeartsdoer/cli-data/settings.json` as `enabled` (default `false`). When it is `true`, the CLI refuses to use an untrusted folder. The app detects this state and asks for explicit confirmation before changing it to `false`.
+CodeArts CLI 26.11.x uses two independent trust-related settings in `$KERNEL_DATA_DIR/settings.json`:
 
-**Security note:** the documented `enabled=false` option disables restricted-use mode for the CodeArts CLI root user in this PRoot Ubuntu environment; it is not a per-folder allow-list. The app does not change the separate `storage/permission/global.json` command approval policy. PRoot mounts the app workspace at `/workspace` plus the runtime-required `/dev`, `/proc` and `/sys`; it does not directly mount shared phone storage. PRoot is not an Android security boundary. Only confirm trust for projects and files whose source you trust.
+- The legacy top-level `enabled` flag is the restricted-use mode described in Huawei's CLI FAQ.
+- The headless kernel's folder-trust gate uses `security.folderTrust.enabled` and `security.trustedFolders`.
 
+The Android app keeps the newer folder-trust gate enabled and adds only the guest path `/workspace` to `security.trustedFolders`. Existing trusted folders and unrelated settings are preserved. The app does **not** trust `/`, `/root`, or phone shared storage, and does not disable the separate `global.json` command approval policy. If the legacy top-level restricted-use flag is explicitly enabled, the app asks for consent before changing it to `false`, as documented by Huawei. PRoot is not an Android security boundary.
 
-For headless startup, an absent CodeArts CLI `settings.json` is treated as unconfigured, not as trusted. The app asks for explicit user consent, then creates the file with `enabled: false` and verifies the persisted value before starting `codearts serve`.
+The CodeArts service explicitly sets `KERNEL_CONFIG_DIR=/root/.codeartsdoer` and `KERNEL_DATA_DIR=/root/.codeartsdoer/cli-data`, matching the settings file managed by the app. Startup and post-exit logs report both trust mechanisms. Only trust project files whose source you trust.
 
 
 ## Service startup diagnostics
