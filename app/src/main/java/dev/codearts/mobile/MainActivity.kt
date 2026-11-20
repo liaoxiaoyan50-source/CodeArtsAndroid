@@ -260,6 +260,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                errorResponse: android.webkit.WebResourceResponse,
+            ) {
+                if (request.isForMainFrame && isLocalServer(request.url) && errorResponse.statusCode >= 400) {
+                    val detail = "HTTP ${errorResponse.statusCode} ${errorResponse.reasonPhrase.orEmpty()}\n\n" +
+                        "当前 CodeArts CLI 没有成功返回本地 Web 管理页面。请检查服务日志；应用不会改用自制 Dashboard 或云端 WorkWeb。"
+                    showStatus("CodeArts 本地 Web 页面响应异常", detail)
+                    appendLog("LOCAL WEB HTTP ERROR: ${errorResponse.statusCode} ${errorResponse.reasonPhrase.orEmpty()}")
+                }
+            }
+
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                 if (request.isForMainFrame) {
                     showStatus(
