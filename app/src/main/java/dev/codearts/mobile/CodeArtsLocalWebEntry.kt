@@ -1,9 +1,9 @@
 package dev.codearts.mobile
 
 /**
- * Only the loopback CodeArts server is embedded in the APK WebView.
- * The local CLI owns the web-management UI; Android does not substitute
- * a branded dashboard, terminal, or cloud WorkWeb page.
+ * Loopback origin used by the APK-owned CodeArts workbench shell and local CLI API.
+ * Only the app's exact static shell assets are intercepted; API/SSE/PTY routes
+ * are left to the running CodeArts CLI server.
  */
 internal object CodeArtsLocalWebEntry {
     const val BIND_HOST = "127.0.0.1"
