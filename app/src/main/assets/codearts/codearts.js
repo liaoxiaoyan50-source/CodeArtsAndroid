@@ -66,24 +66,32 @@
     $("api-doc-state").textContent = "正在读取官方 OpenAPI 描述";
     $("api-card-value").textContent = "正在发现";
     try {
-      const response = await fetch("/__codearts/openapi", { cache: "no-store", credentials: "same-origin" });
+      const [response, summaryResponse] = await Promise.all([
+        fetch("/__codearts/openapi", { cache: "no-store", credentials: "same-origin" }),
+        fetch("/__codearts/openapi-summary", { cache: "no-store", credentials: "same-origin" })
+      ]);
       if (!response.ok) throw new Error("OpenAPI 文件读取失败，HTTP " + response.status);
       const text = await response.text();
       const doc = extractOpenApi(text);
+      let summary = null;
+      if (summaryResponse.ok) {
+        try { summary = await summaryResponse.json(); } catch (_) {}
+      }
       if (!doc) {
         $("api-card-value").textContent = "待检查";
         $("api-card-note").textContent = "CLI 已输出描述，但格式尚未识别";
         $("api-doc-state").textContent = "OpenAPI 描述不是可识别的 JSON";
-        $("api-list").innerHTML = '<div class="empty-state">已读取 codearts generate 输出，但未找到 OpenAPI paths 对象。<br>请在应用日志中检查 API 导出状态。</div>';
+        $("api-list").innerHTML = '<div class="empty-state">已读取 codearts generate 输出，但未找到 OpenAPI paths 对象。<br>请检查当前 CLI 版本的导出格式。</div>';
         return;
       }
       state.document = doc;
       state.operations = collectOperations(doc);
-      $("api-card-value").textContent = state.operations.length + " 项接口";
-      $("api-card-note").textContent = (doc.info?.version || "CodeArts CLI") + " · 自动发现";
-      $("api-count-badge").textContent = state.operations.length;
-      $("api-doc-state").textContent = "已读取 " + state.operations.length + " 项服务接口";
-      $("cli-version").textContent = doc.info?.version ? "API " + doc.info.version : "本地服务已连接";
+      const count = summary?.operationCount ?? state.operations.length;
+      $("api-card-value").textContent = count + " 项接口";
+      $("api-card-note").textContent = (summary?.version || doc.info?.version || "CodeArts CLI") + " · 官方接口描述";
+      $("api-count-badge").textContent = count;
+      $("api-doc-state").textContent = "已读取 " + count + " 项 CodeArts 服务接口";
+      $("cli-version").textContent = summary?.version ? "CLI API " + summary.version : "CodeArts API 已发现";
       setServerStatus(true, "CodeArts 本地服务已连接");
       renderOperations();
     } catch (error) {
