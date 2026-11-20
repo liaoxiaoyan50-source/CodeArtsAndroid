@@ -5,8 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
@@ -50,12 +48,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var retryButton: Button
     private lateinit var credentialButton: Button
     private lateinit var workspaceTrustButton: Button
-    private lateinit var modeButton: TextView
-    private lateinit var modeBar: LinearLayout
-    private var localMode = false
-    private var attachSession: CodeArtsAttachSession? = null
-    private var localTerminalLoaded = false
-    private val terminalBridge = LocalTerminalBridge()
     private val polling = AtomicBoolean(false)
     private val installing = AtomicBoolean(false)
     private val liveLog = RuntimeLogBuffer(MAX_VISIBLE_LOG_LINES)
@@ -70,7 +62,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         RuntimeLayout.ensureDirectories(this)
         buildUi()
-        loadOfficialWorkWeb()
+        beginStartup()
     }
 
     private fun buildUi() {
