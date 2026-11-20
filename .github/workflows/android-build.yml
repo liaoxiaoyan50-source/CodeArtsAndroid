@@ -115,10 +115,10 @@ jobs:
             The Android debug signing keystore is persisted in GitHub Actions cache so subsequent APKs are signature-compatible.
             Package id: dev.codearts.mobile.stable (one-time side-by-side migration from earlier rotating debug signatures).
             The APK opens the official Huawei Cloud CodeArts WorkWeb (/chat/home) in Android WebView by default.
-            The optional local CLI mode downloads pinned Android/Bionic PRoot and Canonical Ubuntu 24.04 ARM64,
-            verifies their SHA-256 digests, and installs the official Huawei Cloud CodeArts CLI inside PRoot.
-            The local CLI server is separate from the cloud WorkWeb; the APK does not claim that cloud WorkWeb
-            tasks execute inside the phone's Ubuntu workspace. Runtime payloads are downloaded on first local-mode launch.
+            The optional local mode runs the official CodeArts CLI in Android/Bionic PRoot + Ubuntu 24.04 ARM64.
+            It starts codearts serve and connects the official codearts attach TUI through a local PTY terminal.
+            Huawei Cloud WorkWeb and the phone-local CodeArts CLI are distinct execution modes.
+            Runtime payloads are downloaded and verified on first local-mode launch.
           files: app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
           draft: false
@@ -129,4 +129,4 @@ jobs:
         run: |
           echo "Debug APK built with persistent signing key. Package id: dev.codearts.mobile.stable." >> "$GITHUB_STEP_SUMMARY"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk >> "$GITHUB_STEP_SUMMARY"
-          echo "Default UI: official Huawei Cloud CodeArts WorkWeb. Optional local CLI mode provisions PRoot + Ubuntu 24.04 ARM64 separately." >> "$GITHUB_STEP_SUMMARY"
+          echo "Default UI: official Huawei Cloud CodeArts WorkWeb. Local mode runs the official codearts attach TUI in an Ubuntu PRoot PTY." >> "$GITHUB_STEP_SUMMARY"
