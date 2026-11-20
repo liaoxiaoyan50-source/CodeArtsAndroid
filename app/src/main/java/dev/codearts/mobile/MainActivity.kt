@@ -498,14 +498,14 @@ class MainActivity : ComponentActivity() {
             context = this,
             onOutput = ::appendTerminalOutput,
             onExit = { exitCode ->
-                appendTerminalOutput("\r\n\\x1b[90mCodeArts TUI 已退出（exit=$exitCode）。点击“重新连接”可再次进入。\\x1b[0m\r\n")
+                appendTerminalOutput("\r\n\\u001b[90mCodeArts TUI 已退出（exit=$exitCode）。点击“重新连接”可再次进入。\\u001b[0m\r\n")
             },
         )
         attachSession = session
         runCatching {
             session.start()
         }.onFailure { error ->
-            appendTerminalOutput("\r\n\\x1b[31m无法启动官方 CodeArts TUI：${error.message}\\x1b[0m\r\n")
+            appendTerminalOutput("\r\n\\u001b[31m无法启动官方 CodeArts TUI：${error.message}\\u001b[0m\r\n")
             appendLog("CODEARTS ATTACH ERROR: ${error.javaClass.simpleName}: ${error.message}")
         }
     }
