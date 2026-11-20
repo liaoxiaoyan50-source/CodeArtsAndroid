@@ -109,12 +109,11 @@ jobs:
             Automated Debug APK build from main.
             The Android debug signing keystore is persisted in GitHub Actions cache so subsequent APKs are signature-compatible.
             Package id: dev.codearts.mobile.stable (one-time side-by-side migration from earlier rotating debug signatures).
-            This APK downloads pinned Android/Bionic PRoot and Canonical Ubuntu 24.04 ARM64 at first launch,
-            verifies their SHA-256 digests, installs the official Huawei Cloud CodeArts CLI inside PRoot,
-            exports the installed CLI server OpenAPI via "codearts generate", and hosts the Android-owned
-            CodeArts-branded local workbench in WebView. The workbench sends actual API calls to the
-            official local "codearts serve" backend; it does not load the bundled OpenCode web UI.
-            Runtime payloads are downloaded on first launch and are not embedded in the APK.
+            The APK opens the official Huawei Cloud CodeArts WorkWeb (/chat/home) in Android WebView by default.
+            The optional local CLI mode downloads pinned Android/Bionic PRoot and Canonical Ubuntu 24.04 ARM64,
+            verifies their SHA-256 digests, and installs the official Huawei Cloud CodeArts CLI inside PRoot.
+            The local CLI server is separate from the cloud WorkWeb; the APK does not claim that cloud WorkWeb
+            tasks execute inside the phone's Ubuntu workspace. Runtime payloads are downloaded on first local-mode launch.
           files: app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
           draft: false
@@ -125,4 +124,4 @@ jobs:
         run: |
           echo "Debug APK built with persistent signing key. Package id: dev.codearts.mobile.stable." >> "$GITHUB_STEP_SUMMARY"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk >> "$GITHUB_STEP_SUMMARY"
-          echo "First launch provisions verified Android PRoot, Ubuntu 24.04 ARM64 and the official CodeArts CLI." >> "$GITHUB_STEP_SUMMARY"
+          echo "Default UI: official Huawei Cloud CodeArts WorkWeb. Optional local CLI mode provisions PRoot + Ubuntu 24.04 ARM64 separately." >> "$GITHUB_STEP_SUMMARY"
