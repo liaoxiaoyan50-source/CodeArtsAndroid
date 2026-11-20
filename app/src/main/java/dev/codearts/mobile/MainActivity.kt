@@ -163,7 +163,7 @@ class MainActivity : ComponentActivity() {
         root.addView(statusPanel, FrameLayout.LayoutParams(-1, -1))
         root.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP))
         setContentView(root)
-        appendLog("CodeArtsAndroid 已启动，准备打开本机 CodeArts 官方 Web 管理页面。")
+        appendLog("CodeArtsAndroid 已启动，准备打开自带本地工作台。")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -186,6 +186,39 @@ class MainActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
+                val workbenchAsset = CodeArtsWorkbenchRouter.resolve(
+                    method = request.method,
+                    scheme = uri.scheme.orEmpty(),
+                    host = uri.host.orEmpty(),
+                    port = uri.port,
+                    path = uri.path.orEmpty(),
+                )
+                if (workbenchAsset != null) {
+                    return runCatching {
+                        val mimeType = when {
+                            workbenchAsset.endsWith(".html") -> "text/html"
+                            workbenchAsset.endsWith(".css") -> "text/css"
+                            workbenchAsset.endsWith(".js") -> "application/javascript"
+                            else -> "application/octet-stream"
+                        }
+                        WebResourceResponse(
+                            mimeType,
+                            "UTF-8",
+                            200,
+                            "OK",
+                            mapOf(
+                                "Cache-Control" to "no-store",
+                                "X-Content-Type-Options" to "nosniff",
+                            ),
+                            assets.open(workbenchAsset),
+                        )
+                    }.getOrElse { error ->
+                        runOnUiThread {
+                            appendLog("WORKBENCH ASSET ERROR: $workbenchAsset · ${error.message}")
+                        }
+                        null
+                    }
+                }
                 // Preserve the narrow PTY compatibility response for the official CodeArts API.
                 if (!PtyShellApiCompatibility.shouldIntercept(
                         method = request.method,
@@ -267,7 +300,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 if (request.isForMainFrame && isLocalServer(request.url) && errorResponse.statusCode >= 400) {
                     val detail = "HTTP ${errorResponse.statusCode} ${errorResponse.reasonPhrase.orEmpty()}\n\n" +
-                        "当前 CodeArts CLI 没有成功返回本地 Web 管理页面。请检查服务日志；应用不会改用自制 Dashboard 或云端 WorkWeb。"
+                        "当前 CodeArts CLI 本地 API 根服务没有响应。请检查服务日志。"
                     showStatus("CodeArts 本地 Web 页面响应异常", detail)
                     appendLog("LOCAL WEB HTTP ERROR: ${errorResponse.statusCode} ${errorResponse.reasonPhrase.orEmpty()}")
                 }
@@ -277,7 +310,7 @@ class MainActivity : ComponentActivity() {
                 if (request.isForMainFrame) {
                     showStatus(
                         "本地 CodeArts Web 管理页面加载失败",
-                        "${error.description}\n\n请求地址：${CodeArtsLocalWebEntry.HOME_URL}\n请检查本地 CLI 服务日志。未使用自制页面替代。",
+                        "${error.description}\n\n请求地址：${CodeArtsLocalWebEntry.HOME_URL}\n请检查本地 CLI 服务日志。",
                     )
                     appendLog("WEBVIEW ERROR: ${error.description}")
                 }
@@ -311,7 +344,7 @@ class MainActivity : ComponentActivity() {
         statusPanel.visibility = View.GONE
         webView.visibility = View.VISIBLE
         progress.visibility = View.VISIBLE
-        appendLog("打开 CodeArts CLI 官方本地 Web 管理页面：${CodeArtsLocalWebEntry.HOME_URL}")
+        appendLog("打开 CodeArtsAndroid 本地工作台；后端使用手机上的 CodeArts CLI API：${CodeArtsLocalWebEntry.HOME_URL}")
         webView.loadUrl(CodeArtsLocalWebEntry.HOME_URL)
     }
 
@@ -420,7 +453,7 @@ class MainActivity : ComponentActivity() {
                 polling.set(false)
                 progress.visibility = View.GONE
                 if (connected) {
-                    appendLog("官方 CodeArts 服务已在 127.0.0.1:4096 监听，加载服务自带 Web 管理页面。")
+                    appendLog("CodeArts CLI API 已在 127.0.0.1:4096 监听，加载 APK 内的 CodeArts 本地工作台。")
                     loadLocalWebWorkbench()
                 } else {
                     val detail = RuntimeStatus.lastError
