@@ -62,6 +62,7 @@ grep -Fq 'exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4096' "$GUEST_SCRIPT
 grep -Fq 'mDNS is disabled' "$GUEST_SCRIPT" || fail "local Web UI must remain loopback-only without mDNS"
 grep -Fq 'API_DOC="$KERNEL_DATA_DIR/codearts-openapi.raw"' "$GUEST_SCRIPT" || fail "OpenAPI output must be stored in the CLI data directory"
 grep -Fq 'API_DOC_VERSION_FILE="$KERNEL_DATA_DIR/codearts-openapi.version"' "$GUEST_SCRIPT" || fail "OpenAPI cache must be keyed by CLI version"
+grep -Fq 'API_DOC_CURRENT_VERSION_FILE="$KERNEL_DATA_DIR/codearts-openapi.current-version"' "$GUEST_SCRIPT" || fail "current CLI version must be recorded for contract readiness"
 grep -Fq 'timeout 30s "$CLI_BIN" generate' "$GUEST_SCRIPT" || fail "OpenAPI export must be bounded"
 grep -Fq "grep -q '\"paths\"'" "$GUEST_SCRIPT" || fail "only an OpenAPI document with paths may replace the cached contract"
 grep -Fq ') &' "$GUEST_SCRIPT" || fail "OpenAPI export must run asynchronously and not delay serve startup"
