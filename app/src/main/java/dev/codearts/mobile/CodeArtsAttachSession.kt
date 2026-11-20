@@ -30,6 +30,9 @@ internal class CodeArtsAttachSession(
         val password = checkNotNull(ServerSession.password) {
             "Local CodeArts server password is unavailable. Restart the local service."
         }
+        val cliCredentials = checkNotNull(CodeArtsCredentialVault.load(context)) {
+            "CodeArts CLI AK/SK are not available in encrypted storage. Reconfigure credentials in the app."
+        }
         val paths = RuntimeLayout.ensureDirectories(context)
         val missing = RuntimeLayout.missingRequirements(paths)
         check(missing.isEmpty()) { "Local CodeArts runtime is incomplete: ${missing.joinToString("; ")}" }
@@ -50,6 +53,10 @@ internal class CodeArtsAttachSession(
             put("CODEARTS_SERVER_USERNAME", username)
             put("CODEARTS_SERVER_PASSWORD", password)
             put("CODEARTS_ATTACH_COMMAND", CodeArtsAttachCommand.build(cliPath))
+            // The attach client is a separate CodeArts CLI process. It needs the
+            // same AK/SK as the server process; those variables are not inherited
+            // from codearts serve across independent ProcessBuilder instances.
+            CodeArtsAttachEnvironment.addCredentials(this, cliCredentials)
         }
 
         val child = builder.start()
