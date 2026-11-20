@@ -67,9 +67,31 @@ else
   echo "[CodeArts preflight] settings_file_missing_or_unreadable=$SETTINGS_FILE"
 fi
 stat -c '[CodeArts preflight] workspace_mode=%a owner=%u:%g path=%n' /workspace 2>&1 || true
+CLI_BIN="$HOME/.codeartsdoer/installers/codearts"
+API_DOC="$KERNEL_DATA_DIR/codearts-openapi.raw"
+API_DOC_TMP="$API_DOC.tmp"
+API_DOC_ERROR="$KERNEL_DATA_DIR/codearts-generate.stderr"
+mkdir -p "$KERNEL_DATA_DIR"
+
+# Huawei documents `codearts generate` as the authoritative server OpenAPI exporter.
+# Capture it once at startup so the Android-owned CodeArts workbench can discover the
+# installed CLI's exact routes and schemas instead of guessing an OpenCode API version.
+echo "[CodeArts preflight] exporting official server OpenAPI via codearts generate"
+if timeout 30s "$CLI_BIN" generate > "$API_DOC_TMP" 2> "$API_DOC_ERROR" && [ -s "$API_DOC_TMP" ]; then
+  mv "$API_DOC_TMP" "$API_DOC"
+  echo "[CodeArts preflight] OpenAPI description exported: $API_DOC ($(wc -c < "$API_DOC") bytes)"
+  sed -n '1,3p' "$API_DOC" | sed 's/./&/g' | cut -c1-180
+else
+  rm -f "$API_DOC_TMP"
+  echo "[CodeArts preflight] WARNING: codearts generate failed or returned empty output; native workbench will show API discovery error."
+  if [ -s "$API_DOC_ERROR" ]; then
+    tail -n 8 "$API_DOC_ERROR"
+  fi
+fi
+
 echo "[CodeArts preflight] launching official CodeArts CLI serve"
 
-exec "$HOME/.codeartsdoer/installers/codearts" serve --hostname 127.0.0.1 --port 4096
+exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4096
 GUEST_ENTRYPOINT
 chmod 700 "$GUEST_ENTRYPOINT_HOST"
 
