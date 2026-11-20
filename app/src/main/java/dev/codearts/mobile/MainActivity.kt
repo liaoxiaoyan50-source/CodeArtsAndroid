@@ -421,7 +421,7 @@ class MainActivity : ComponentActivity() {
                 progress.visibility = View.GONE
                 if (connected) {
                     appendLog("官方 CodeArts CLI Web 管理页面已就绪，WebView 正在加载 ${CodeArtsLocalWebEntry.HOME_URL}")
-                    loadLocalWebWorkbench()
+                    loadOfficialLocalWebUi()
                 } else {
                     val detail = RuntimeStatus.lastError
                         ?: "120 秒内未检测到 ${CodeArtsLocalWebEntry.BIND_HOST}:${CodeArtsLocalWebEntry.PORT}。日志：${paths.log.absolutePath}"
