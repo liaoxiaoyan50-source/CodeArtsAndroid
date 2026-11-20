@@ -31,6 +31,18 @@ class CodeArtsFrontendRouterTest {
             CodeArtsFrontendRoute.OPENAPI_SUMMARY,
             CodeArtsFrontendRouter.resolve("GET", "http", "127.0.0.1", 4096, "/__codearts/openapi-summary"),
         )
+        assertEquals(
+            CodeArtsFrontendRoute.LOCAL_TERMINAL,
+            CodeArtsFrontendRouter.resolve("GET", "http", "127.0.0.1", 4096, "/__codearts/terminal"),
+        )
+        assertEquals(
+            CodeArtsFrontendRoute.XTERM_SCRIPT,
+            CodeArtsFrontendRouter.resolve("GET", "http", "localhost", 4096, "/terminal/xterm.js"),
+        )
+        assertEquals(
+            CodeArtsFrontendRoute.XTERM_STYLESHEET,
+            CodeArtsFrontendRouter.resolve("GET", "http", "127.0.0.1", 4096, "/terminal/xterm.css"),
+        )
     }
 
     @Test fun doesNotInterceptRealCodeArtsApiCallsOrNonLocalOrigins() {

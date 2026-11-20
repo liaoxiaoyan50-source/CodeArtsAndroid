@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <title>CodeArts 本地 TUI</title>
+  <link rel="stylesheet" href="/terminal/xterm.css">
+  <link rel="stylesheet" href="/terminal/terminal.css">
+</head>
+<body>
+  <header class="terminal-header">
+    <div class="terminal-brand">
+      <span class="brand-mark">码</span>
+      <div><strong>CodeArts 本地 TUI</strong><small>官方 CLI · Ubuntu 24.04 ARM64 · /workspace</small></div>
+    </div>
+    <div class="terminal-actions"><button id="escape-key" type="button">Esc</button><button id="tab-key" type="button">Tab</button><button id="ctrl-c-key" type="button">Ctrl+C</button><button id="reconnect" type="button">重连</button></div>
+  </header>
+  <main id="terminal-container" aria-label="CodeArts Agent 终端交互界面"></main>
+  <footer class="terminal-footer">
+    <span id="connection-state">正在连接本机 CodeArts CLI…</span>
+    <span>输入 /help 查看官方 TUI 命令</span>
+  </footer>
+  <script src="/terminal/xterm.js"></script>
+  <script src="/terminal/terminal.js"></script>
+</body>
+</html>

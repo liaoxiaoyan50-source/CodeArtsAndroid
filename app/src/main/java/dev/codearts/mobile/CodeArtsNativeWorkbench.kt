@@ -10,6 +10,11 @@ internal enum class CodeArtsFrontendRoute {
     FAVICON,
     OPENAPI_DOCUMENT,
     OPENAPI_SUMMARY,
+    LOCAL_TERMINAL,
+    TERMINAL_SCRIPT,
+    TERMINAL_STYLESHEET,
+    XTERM_SCRIPT,
+    XTERM_STYLESHEET,
 }
 
 /**
@@ -33,6 +38,11 @@ internal object CodeArtsFrontendRouter {
             "/favicon.ico" -> CodeArtsFrontendRoute.FAVICON
             "/__codearts/openapi" -> CodeArtsFrontendRoute.OPENAPI_DOCUMENT
             "/__codearts/openapi-summary" -> CodeArtsFrontendRoute.OPENAPI_SUMMARY
+            "/__codearts/terminal" -> CodeArtsFrontendRoute.LOCAL_TERMINAL
+            "/terminal/terminal.js" -> CodeArtsFrontendRoute.TERMINAL_SCRIPT
+            "/terminal/terminal.css" -> CodeArtsFrontendRoute.TERMINAL_STYLESHEET
+            "/terminal/xterm.js" -> CodeArtsFrontendRoute.XTERM_SCRIPT
+            "/terminal/xterm.css" -> CodeArtsFrontendRoute.XTERM_STYLESHEET
             else -> null
         }
     }
