@@ -683,6 +683,10 @@ class MainActivity : ComponentActivity() {
                     installing.set(false)
                     retryButton.isEnabled = true
                     progress.visibility = View.GONE
+                    if (!localMode) {
+                        appendLog("本地运行环境安装已完成；当前仍显示官方 WorkWeb。")
+                        return@runOnUiThread
+                    }
                     val remaining = RuntimeLayout.missingRequirements(paths)
                     if (remaining.isEmpty()) {
                         appendLog("========== 初始化完成 ==========")
@@ -701,6 +705,11 @@ class MainActivity : ComponentActivity() {
                     installing.set(false)
                     retryButton.isEnabled = true
                     progress.visibility = View.GONE
+                    if (!localMode) {
+                        appendLog("本地运行环境安装失败（已保留日志）；当前仍显示官方 WorkWeb。")
+                        appendFileTail(paths.installLog, "安装日志")
+                        return@runOnUiThread
+                    }
                     val detail = (error.message ?: error.javaClass.simpleName) +
                         "\n\n完整输出已载入下方日志。"
                     showStatus("CodeArts 环境初始化失败", detail)
