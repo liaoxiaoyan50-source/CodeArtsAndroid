@@ -126,9 +126,11 @@ class CodeArtsWebClientBootstrapTest {
         val list = state.getJSONArray("list")
 
         assertEquals(1, list.length())
-        assertEquals("http://127.0.0.1:4096", list.getJSONObject(0).getString("url"))
-        assertEquals("mobile-user", list.getJSONObject(0).getString("username"))
-        assertEquals("new-password", list.getJSONObject(0).getString("password"))
+        val connection = list.getJSONObject(0)
+        assertEquals("http", connection.getString("type"))
+        assertEquals("http://127.0.0.1:4096", connection.getJSONObject("http").getString("url"))
+        assertEquals("mobile-user", connection.getJSONObject("http").getString("username"))
+        assertEquals("new-password", connection.getJSONObject("http").getString("password"))
     }
 
     @Test fun invalidStoredJsonRecoversWithoutCarryingCorruptData() {
