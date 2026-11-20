@@ -265,7 +265,7 @@ class CodeArtsRuntimeService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle("CodeArts 本地服务")
-            .setContentText("本机 Web 管理页面：127.0.0.1:4096")
+            .setContentText("本地 CodeArts CLI 服务：127.0.0.1:4096")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(android.R.drawable.ic_media_pause, "停止服务", pending)
