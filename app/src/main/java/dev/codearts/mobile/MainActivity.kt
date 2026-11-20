@@ -307,7 +307,10 @@ class MainActivity : ComponentActivity() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
                 val current = url?.let(Uri::parse)
-                if (current != null && !isLocalTerminal(current)) removeLocalTerminalBridge()
+                if (current != null && !isLocalTerminal(current)) {
+                    stopLocalAttachSession()
+                    removeLocalTerminalBridge()
+                }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
