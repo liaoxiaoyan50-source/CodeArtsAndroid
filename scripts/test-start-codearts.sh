@@ -63,7 +63,7 @@ grep -Fq 'mDNS is disabled' "$GUEST_SCRIPT" || fail "local Web UI must remain lo
 grep -Fq 'API_DOC="$KERNEL_DATA_DIR/codearts-openapi.raw"' "$GUEST_SCRIPT" || fail "OpenAPI output must be stored in the CLI data directory"
 grep -Fq 'API_DOC_VERSION_FILE="$KERNEL_DATA_DIR/codearts-openapi.version"' "$GUEST_SCRIPT" || fail "OpenAPI cache must be keyed by CLI version"
 grep -Fq 'timeout 30s "$CLI_BIN" generate' "$GUEST_SCRIPT" || fail "OpenAPI export must be bounded"
-grep -Fq 'grep -q \'"paths"\'' "$GUEST_SCRIPT" || fail "only an OpenAPI document with paths may replace the cached contract"
+grep -Fq "grep -q '\"paths\"'" "$GUEST_SCRIPT" || fail "only an OpenAPI document with paths may replace the cached contract"
 grep -Fq ') &' "$GUEST_SCRIPT" || fail "OpenAPI export must run asynchronously and not delay serve startup"
 [[ "$(cat "$TMP/username")" == "$CODEARTS_SERVER_USERNAME" ]] || fail "username not inherited"
 [[ "$(cat "$TMP/password")" == "$CODEARTS_SERVER_PASSWORD" ]] || fail "password not inherited"
