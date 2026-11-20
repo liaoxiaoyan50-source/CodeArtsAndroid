@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
@@ -50,12 +49,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var retryButton: Button
     private lateinit var credentialButton: Button
     private lateinit var workspaceTrustButton: Button
-    private lateinit var modeButton: TextView
-    private lateinit var modeBar: LinearLayout
-    private var localMode = false
-    private var attachSession: CodeArtsAttachSession? = null
-    private var localTerminalLoaded = false
-    private val terminalBridge = LocalTerminalBridge()
     private val polling = AtomicBoolean(false)
     private val installing = AtomicBoolean(false)
     private val liveLog = RuntimeLogBuffer(MAX_VISIBLE_LOG_LINES)
@@ -70,7 +63,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         RuntimeLayout.ensureDirectories(this)
         buildUi()
-        loadOfficialWorkWeb()
+        beginStartup()
     }
 
     private fun buildUi() {
@@ -149,28 +142,9 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { showWorkspaceTrustDialog() }
         }
         retryButton = Button(this).apply {
-            text = "重新加载官方工作台"
-            setOnClickListener {
-                if (localMode) beginStartup() else loadOfficialWorkWeb()
-            }
+            text = "重新检测并启动本地服务"
+            setOnClickListener { beginStartup() }
         }
-        modeButton = TextView(this).apply {
-            text = "本地 CLI"
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dp(16), dp(11), dp(16), dp(11))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(24).toFloat()
-                setColor(Color.rgb(24, 48, 65))
-                setStroke(dp(1), Color.rgb(69, 214, 188))
-            }
-            elevation = dp(6).toFloat()
-            contentDescription = "切换官方云端工作台和本地 CodeArts CLI"
-            setOnClickListener { toggleProductMode() }
-        }
-
         statusPanel.addView(statusTitle, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(statusMessage, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(logHeader, LinearLayout.LayoutParams(-1, -2))
@@ -185,25 +159,11 @@ class MainActivity : ComponentActivity() {
         )
         statusPanel.addView(retryButton, LinearLayout.LayoutParams(-1, -2))
 
-        modeBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setPadding(dp(12), 0, dp(12), 0)
-            setBackgroundColor(Color.rgb(13, 20, 34))
-            addView(modeButton, LinearLayout.LayoutParams(-2, -2))
-        }
-        root.addView(
-            webView,
-            FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = dp(56) },
-        )
-        root.addView(
-            statusPanel,
-            FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = dp(56) },
-        )
+        root.addView(webView, FrameLayout.LayoutParams(-1, -1))
+        root.addView(statusPanel, FrameLayout.LayoutParams(-1, -1))
         root.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP))
-        root.addView(modeBar, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
         setContentView(root)
-        appendLog("CodeArtsAndroid 已启动，默认加载华为云官方 CodeArts WorkWeb。")
+        appendLog("CodeArtsAndroid 已启动，准备打开本机 CodeArts 官方 Web 管理页面。")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -226,17 +186,6 @@ class MainActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
-                val frontendRoute = CodeArtsFrontendRouter.resolve(
-                    method = request.method,
-                    scheme = uri.scheme.orEmpty(),
-                    host = uri.host.orEmpty(),
-                    port = uri.port,
-                    path = uri.path.orEmpty(),
-                )
-                if (frontendRoute != null) {
-                    return serveCodeArtsWorkbenchRoute(frontendRoute)
-                }
-
                 // Preserve the narrow PTY compatibility response for the official CodeArts API.
                 if (!PtyShellApiCompatibility.shouldIntercept(
                         method = request.method,
@@ -279,12 +228,7 @@ class MainActivity : ComponentActivity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
-                if (isLocalTerminal(uri)) return false
                 if (isLocalServer(uri)) return false
-                if (OfficialWorkWebPolicy.shouldKeepInWebView(uri.scheme.orEmpty(), uri.host.orEmpty())) {
-                    removeLocalTerminalBridge()
-                    return false
-                }
                 if (uri.scheme == "https") {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     return true
@@ -306,33 +250,35 @@ class MainActivity : ComponentActivity() {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
-                val current = url?.let(Uri::parse)
-                if (current != null && !isLocalTerminal(current)) {
-                    stopLocalAttachSession()
-                    removeLocalTerminalBridge()
-                }
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
                 val currentUrl = url?.let(Uri::parse)
-                if (currentUrl != null &&
-                    (isLocalServer(currentUrl) ||
-                        isLocalTerminal(currentUrl) ||
-                        OfficialWorkWebPolicy.shouldKeepInWebView(
-                            currentUrl.scheme.orEmpty(),
-                            currentUrl.host.orEmpty(),
-                        ))
-                ) {
+                if (currentUrl != null && isLocalServer(currentUrl)) {
                     view.visibility = View.VISIBLE
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                errorResponse: android.webkit.WebResourceResponse,
+            ) {
+                if (request.isForMainFrame && isLocalServer(request.url) && errorResponse.statusCode >= 400) {
+                    val detail = "HTTP ${errorResponse.statusCode} ${errorResponse.reasonPhrase.orEmpty()}\n\n" +
+                        "当前 CodeArts CLI 没有成功返回本地 Web 管理页面。请检查服务日志；应用不会改用自制 Dashboard 或云端 WorkWeb。"
+                    showStatus("CodeArts 本地 Web 页面响应异常", detail)
+                    appendLog("LOCAL WEB HTTP ERROR: ${errorResponse.statusCode} ${errorResponse.reasonPhrase.orEmpty()}")
                 }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                 if (request.isForMainFrame) {
-                    removeLocalTerminalBridge()
-                    val title = if (localMode) "本地 CodeArts TUI 加载失败" else "官方 CodeArts WorkWeb 加载失败"
-                    showStatus(title, "${error.description}\n请检查网络后重试。")
+                    showStatus(
+                        "本地 CodeArts Web 管理页面加载失败",
+                        "${error.description}\n\n请求地址：${CodeArtsLocalWebEntry.HOME_URL}\n请检查本地 CLI 服务日志。未使用自制页面替代。",
+                    )
                     appendLog("WEBVIEW ERROR: ${error.description}")
                 }
             }
@@ -361,209 +307,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun serveCodeArtsWorkbenchRoute(route: CodeArtsFrontendRoute): WebResourceResponse {
-        val headers = mapOf("Cache-Control" to "no-store")
-        return when (route) {
-            CodeArtsFrontendRoute.INDEX ->
-                assetResponse("codearts/index.html", "text/html", headers)
-            CodeArtsFrontendRoute.STYLESHEET ->
-                assetResponse("codearts/codearts.css", "text/css", headers)
-            CodeArtsFrontendRoute.SCRIPT ->
-                assetResponse("codearts/codearts.js", "application/javascript", headers)
-            CodeArtsFrontendRoute.FAVICON ->
-                WebResourceResponse(
-                    "image/x-icon", null, 200, "OK", headers, ByteArrayInputStream(ByteArray(0)),
-                )
-            CodeArtsFrontendRoute.OPENAPI_DOCUMENT -> {
-                val paths = RuntimeLayout.from(this)
-                val document = CodeArtsOpenApiFiles.documentFile(paths.rootfs)
-                if (document.isFile && document.length() > 0L) {
-                    WebResourceResponse(
-                        "text/plain",
-                        "UTF-8",
-                        200,
-                        "OK",
-                        headers,
-                        document.inputStream().buffered(),
-                    )
-                } else {
-                    val missing = """{"error":"CodeArts API description is not available yet. The service launcher runs codearts generate before starting the server."}"""
-                    WebResourceResponse(
-                        "application/json",
-                        "UTF-8",
-                        503,
-                        "Service Unavailable",
-                        headers,
-                        ByteArrayInputStream(missing.toByteArray(Charsets.UTF_8)),
-                    )
-                }
-            }
-            CodeArtsFrontendRoute.OPENAPI_SUMMARY -> {
-                val paths = RuntimeLayout.from(this)
-                val document = CodeArtsOpenApiFiles.documentFile(paths.rootfs)
-                val summary = if (document.isFile && document.length() > 0L) {
-                    runCatching {
-                        CodeArtsOpenApiSummary.parse(document.readText(Charsets.UTF_8))
-                    }.getOrNull()
-                } else {
-                    null
-                }
-                if (summary != null) {
-                    WebResourceResponse(
-                        "application/json",
-                        "UTF-8",
-                        200,
-                        "OK",
-                        headers,
-                        ByteArrayInputStream(summary.toJson().toByteArray(Charsets.UTF_8)),
-                    )
-                } else {
-                    val missing = """{"error":"The installed CodeArts CLI did not provide a parseable OpenAPI description."}"""
-                    WebResourceResponse(
-                        "application/json",
-                        "UTF-8",
-                        503,
-                        "Service Unavailable",
-                        headers,
-                        ByteArrayInputStream(missing.toByteArray(Charsets.UTF_8)),
-                    )
-                }
-            }
-            CodeArtsFrontendRoute.LOCAL_TERMINAL -> assetResponse("terminal/index.html", "text/html", headers)
-            CodeArtsFrontendRoute.TERMINAL_SCRIPT -> assetResponse("terminal/terminal.js", "application/javascript", headers)
-            CodeArtsFrontendRoute.TERMINAL_STYLESHEET -> assetResponse("terminal/terminal.css", "text/css", headers)
-            CodeArtsFrontendRoute.XTERM_SCRIPT -> assetResponse("terminal/xterm.js", "application/javascript", headers)
-            CodeArtsFrontendRoute.XTERM_STYLESHEET -> assetResponse("terminal/xterm.css", "text/css", headers)
-        }
-    }
-
-    private fun assetResponse(
-        assetPath: String,
-        mimeType: String,
-        headers: Map<String, String>,
-    ): WebResourceResponse {
-        val stream = assets.open(assetPath)
-        return WebResourceResponse(mimeType, "UTF-8", 200, "OK", headers, stream)
-    }
-
-    private fun loadOfficialWorkWeb() {
-        localMode = false
-        localTerminalLoaded = false
-        stopLocalAttachSession()
-        removeLocalTerminalBridge()
-        modeButton.text = "本地 CLI"
-        retryButton.text = "重新加载官方工作台"
+    private fun loadLocalWebWorkbench() {
         statusPanel.visibility = View.GONE
         webView.visibility = View.VISIBLE
         progress.visibility = View.VISIBLE
-        appendLog("加载华为云官方 CodeArts WorkWeb：${OfficialWorkWebPolicy.HOME_URL}")
-        webView.loadUrl(OfficialWorkWebPolicy.HOME_URL)
-    }
-
-    private fun loadLocalTerminal() {
-        if (!localMode) return
-        statusPanel.visibility = View.GONE
-        progress.visibility = View.VISIBLE
-        localTerminalLoaded = true
-        webView.removeJavascriptInterface(TERMINAL_BRIDGE_NAME)
-        webView.addJavascriptInterface(terminalBridge, TERMINAL_BRIDGE_NAME)
-        webView.visibility = View.VISIBLE
-        appendLog("启动华为云官方 CodeArts attach TUI，连接手机本机 127.0.0.1:4096。")
-        webView.loadUrl(LOCAL_TERMINAL_URL)
-    }
-
-    private fun isLocalTerminal(uri: Uri): Boolean =
-        isLocalServer(uri) && uri.path == LOCAL_TERMINAL_PATH
-
-    private fun removeLocalTerminalBridge() {
-        webView.removeJavascriptInterface(TERMINAL_BRIDGE_NAME)
-        localTerminalLoaded = false
-    }
-
-    private fun stopLocalAttachSession() {
-        attachSession?.stop()
-        attachSession = null
-    }
-
-    private fun appendTerminalOutput(value: String) {
-        if (!localMode || !localTerminalLoaded || isFinishing || isDestroyed) return
-        val quoted = org.json.JSONObject.quote(value)
-        runOnUiThread {
-            if (localMode && localTerminalLoaded && !isFinishing && !isDestroyed) {
-                webView.evaluateJavascript("window.codeartsTerminalWrite($quoted)", null)
-            }
-        }
-    }
-
-    private fun startLocalAttachSession() {
-        if (!localMode || !localTerminalLoaded || attachSession?.isRunning == true) return
-        val session = CodeArtsAttachSession(
-            context = this,
-            onOutput = ::appendTerminalOutput,
-            onExit = { exitCode ->
-                appendTerminalOutput("\r\n\u001b[90mCodeArts TUI 已退出（exit=$exitCode）。点击“重新连接”可再次进入。\u001b[0m\r\n")
-            },
-        )
-        attachSession = session
-        runCatching {
-            session.start()
-        }.onFailure { error ->
-            appendTerminalOutput("\r\n\u001b[31m无法启动官方 CodeArts TUI：${error.message}\u001b[0m\r\n")
-            appendLog("CODEARTS ATTACH ERROR: ${error.javaClass.simpleName}: ${error.message}")
-        }
-    }
-
-    private fun restartLocalAttachSession() {
-        val previous = attachSession
-        attachSession = null
-        previous?.stop()
-        Thread({
-            Thread.sleep(1_100)
-            runOnUiThread {
-                if (localMode && localTerminalLoaded) startLocalAttachSession()
-            }
-        }, "codearts-attach-restart").start()
-    }
-
-    private inner class LocalTerminalBridge {
-        @android.webkit.JavascriptInterface
-        fun onReady() {
-            runOnUiThread {
-                progress.visibility = View.GONE
-                startLocalAttachSession()
-            }
-        }
-
-        @android.webkit.JavascriptInterface
-        fun sendInput(value: String) {
-            attachSession?.sendInput(value)
-        }
-
-        @android.webkit.JavascriptInterface
-        fun restart() {
-            runOnUiThread { restartLocalAttachSession() }
-        }
-    }
-
-    private fun toggleProductMode() {
-        if (localMode) {
-            loadOfficialWorkWeb()
-            return
-        }
-        localMode = true
-        modeButton.text = "官方工作台"
-        retryButton.text = "重新检测并启动本地 CLI"
-        Toast.makeText(
-            this,
-            "本地 CLI 使用手机内 Ubuntu 环境；官方 WorkWeb 使用华为云云端服务，两者独立运行。",
-            Toast.LENGTH_LONG,
-        ).show()
-        beginStartup()
+        appendLog("打开 CodeArts CLI 官方本地 Web 管理页面：${CodeArtsLocalWebEntry.HOME_URL}")
+        webView.loadUrl(CodeArtsLocalWebEntry.HOME_URL)
     }
 
     private fun beginStartup() {
-        if (!localMode || polling.get() || installing.get()) return
-        retryButton.text = "重新检测并启动本地 CLI"
+        if (polling.get() || installing.get()) return
+        retryButton.text = "重新检测并启动本地服务"
         val paths = RuntimeLayout.ensureDirectories(this)
         val missing = RuntimeLayout.missingRequirements(paths)
         if (missing.isNotEmpty()) {
@@ -583,7 +337,7 @@ class MainActivity : ComponentActivity() {
         if (CodeArtsCredentialVault.load(this) == null) {
             showStatus(
                 "需要配置 CodeArts 认证",
-                "CLI 已成功启动，但当前缺少 CODEARTS_CLI_AK / CODEARTS_CLI_SK。点击下方“配置 / 更新 CodeArts AK、SK”，保存后即可继续启动。",
+                "尚未启动本地服务：缺少 CODEARTS_CLI_AK / CODEARTS_CLI_SK。点击“配置 / 更新 CodeArts AK、SK”，保存后即可继续启动。",
             )
             appendLog("未配置 CLI AK/SK，暂停服务启动。")
             return
@@ -635,7 +389,7 @@ class MainActivity : ComponentActivity() {
         polling.set(true)
         RuntimeStatus.lastError = null
         RuntimeStatus.lastExitCode = null
-        showStatus("正在启动 CodeArts 本地服务", "正在通过 PRoot 启动 codearts serve，等待本机 Web 服务就绪。")
+        showStatus("正在启动本地 CodeArts Web 服务", "正在通过 PRoot 启动官方 codearts serve，等待本机 Web 管理页面就绪。")
         appendLog("正在启动 codearts serve…")
         progress.visibility = View.VISIBLE
         try {
@@ -665,13 +419,9 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 polling.set(false)
                 progress.visibility = View.GONE
-                if (!localMode) {
-                    appendLog("本地 CLI 后台启动检查已结束；当前仍显示官方 WorkWeb。")
-                    return@runOnUiThread
-                }
                 if (connected) {
-                    appendLog("CodeArts CLI 服务已在 127.0.0.1:4096 监听，启动官方 TUI 客户端。")
-                    loadLocalTerminal()
+                    appendLog("官方 CodeArts 服务已在 127.0.0.1:4096 监听，加载服务自带 Web 管理页面。")
+                    loadLocalWebWorkbench()
                 } else {
                     val detail = RuntimeStatus.lastError
                         ?: "120 秒内未检测到 127.0.0.1:4096。日志：${paths.log.absolutePath}"
@@ -794,10 +544,6 @@ class MainActivity : ComponentActivity() {
                     installing.set(false)
                     retryButton.isEnabled = true
                     progress.visibility = View.GONE
-                    if (!localMode) {
-                        appendLog("本地运行环境安装已完成；当前仍显示官方 WorkWeb。")
-                        return@runOnUiThread
-                    }
                     val remaining = RuntimeLayout.missingRequirements(paths)
                     if (remaining.isEmpty()) {
                         appendLog("========== 初始化完成 ==========")
@@ -816,11 +562,6 @@ class MainActivity : ComponentActivity() {
                     installing.set(false)
                     retryButton.isEnabled = true
                     progress.visibility = View.GONE
-                    if (!localMode) {
-                        appendLog("本地运行环境安装失败（已保留日志）；当前仍显示官方 WorkWeb。")
-                        appendFileTail(paths.installLog, "安装日志")
-                        return@runOnUiThread
-                    }
                     val detail = (error.message ?: error.javaClass.simpleName) +
                         "\n\n完整输出已载入下方日志。"
                     showStatus("CodeArts 环境初始化失败", detail)
@@ -876,16 +617,14 @@ class MainActivity : ComponentActivity() {
     private fun showStatus(title: String, message: String) {
         statusTitle.text = title
         statusMessage.text = message
-        retryButton.text = if (localMode) "重新检测并启动本地 CLI" else "重新加载官方工作台"
+        retryButton.text = "重新检测并启动本地服务"
         statusPanel.visibility = View.VISIBLE
         retryButton.visibility = View.VISIBLE
         webView.visibility = View.GONE
     }
 
     private fun isLocalServer(uri: Uri): Boolean =
-        uri.scheme == "http" &&
-            (uri.host == "127.0.0.1" || uri.host == "localhost") &&
-            uri.port == SERVER_PORT
+        CodeArtsLocalWebEntry.isLocalService(uri.scheme.orEmpty(), uri.host.orEmpty(), uri.port)
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -896,8 +635,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         polling.set(false)
-        stopLocalAttachSession()
-        removeLocalTerminalBridge()
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.webChromeClient = null
@@ -908,11 +645,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val SERVER_URL = "http://127.0.0.1:4096/"
-        private const val SERVER_PORT = 4096
-        private const val LOCAL_TERMINAL_URL = "http://127.0.0.1:4096/__codearts/terminal"
-        private const val LOCAL_TERMINAL_PATH = "/__codearts/terminal"
-        private const val TERMINAL_BRIDGE_NAME = "AndroidTerminal"
+        private const val SERVER_PORT = CodeArtsLocalWebEntry.PORT
         private const val CLI_AUTH_URL = "https://codearts.huaweicloud.com/portal/settings/cli-auth"
         private const val MAX_VISIBLE_LOG_LINES = 260
     }

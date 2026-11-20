@@ -1,27 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
 bash -n "$ROOT/app/src/main/assets/runtime/start-codearts.sh"
-bash -n "$ROOT/app/src/main/assets/runtime/attach-codearts-tui.sh"
 bash -n "$ROOT/app/src/main/assets/runtime/bootstrap-codearts.sh"
 bash -n "$ROOT/app/src/main/assets/runtime/bootstrap-codearts-runtime.sh"
 bash -n "$ROOT/app/src/main/assets/runtime/install-ubuntu.sh"
 bash -n "$ROOT/scripts/test-start-codearts.sh"
-bash "$ROOT/scripts/test-attach-codearts-tui.sh"
-bash -n "$ROOT/scripts/test-attach-codearts-tui.sh"
 bash -n "$ROOT/scripts/prepare-proot-loader.sh"
-bash -n "$ROOT/scripts/prepare-terminal-assets.sh"
 bash -n "$ROOT/scripts/test-bootstrap-codearts-runtime.sh"
 bash -n "$ROOT/scripts/test-github-actions.sh"
-node --check "$ROOT/app/src/main/assets/codearts/codearts.js"
-node --check "$ROOT/app/src/main/assets/terminal/terminal.js"
-test -s "$ROOT/app/src/main/assets/terminal/xterm.js"
-test -s "$ROOT/app/src/main/assets/terminal/xterm.css"
-test -s "$ROOT/app/src/main/assets/terminal/xterm-LICENSE"
-if grep -RniE 'opencode|open code' "$ROOT/app/src/main/assets/codearts"; then
-  echo "FAIL: native CodeArts workbench assets must not contain OpenCode branding." >&2
+
+MAIN_ACTIVITY="$ROOT/app/src/main/java/dev/codearts/mobile/MainActivity.kt"
+grep -Fq 'CodeArtsLocalWebEntry.HOME_URL' "$MAIN_ACTIVITY"
+if grep -Eq 'modeBar|modeButton|toggleProductMode|OfficialWorkWebPolicy|loadOfficialWorkWeb|CodeArtsAttachSession|AndroidTerminal' "$MAIN_ACTIVITY"; then
+  echo "FAIL: cloud switch or terminal TUI must not remain in the local-only activity." >&2
   exit 1
 fi
+if grep -RniE 'devcloud.cn-north-4.huaweicloud.com/chat/home|codearts attach|xterm.js' "$ROOT/app/src/main"; then
+  echo "FAIL: obsolete cloud WorkWeb or local TUI assets remain in the APK source." >&2
+  exit 1
+fi
+if grep -Fq 'codearts generate' "$ROOT/app/src/main/assets/runtime/start-codearts.sh"; then
+  echo "FAIL: unused OpenAPI generation must not delay the built-in Web UI startup." >&2
+  exit 1
+fi
+
 "$ROOT/scripts/test-start-codearts.sh"
 bash "$ROOT/scripts/test-bootstrap-codearts-runtime.sh"
 "$ROOT/scripts/test-github-actions.sh"
@@ -32,4 +36,4 @@ for path in (root / "app/src/main").rglob("*.xml"):
     ET.parse(path)
     print(f"XML OK: {path.relative_to(root)}")
 PY
-echo "PASS: source validation finished; Android compilation runs on GitHub Actions."
+echo "PASS: local CodeArts WebView source validation completed."
