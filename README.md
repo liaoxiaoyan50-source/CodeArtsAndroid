@@ -92,3 +92,10 @@ Builds #117 and #118 predated this explicit binding and are not the final signer
 ## PTY shell endpoint compatibility
 
 Huawei CodeArts CLI 26.11.11 currently serves the embedded OpenCode-derived Web UI, but its `GET /pty/shells` route may fall through to the dynamic `/pty/:ptyID` validator (which rejects the literal `shells`). The Android WebView contains a narrowly scoped compatibility response for only `GET http://127.0.0.1:4096/pty/shells` and `localhost:4096`. It returns the OpenCode-compatible `[{path,name,acceptable}]` shape, generated from the Ubuntu guest's `/etc/shells` and installed shell files. All other local and external requests continue to the real CodeArts server unchanged.
+
+
+## Embedded Web client connection
+
+`codearts serve` starts the official CodeArts CLI server without a GUI. The embedded web client is a separate frontend and keeps its server list in WebView local storage. On each successful server start, Android now inserts or refreshes the `http://127.0.0.1:4096` entry with that session's temporary `CODEARTS_SERVER_USERNAME` / `CODEARTS_SERVER_PASSWORD`, then reloads the page so it connects automatically. Existing non-local server entries and project state are preserved; stale local credentials are replaced on the next start. No pairing link or manual password entry is required.
+
+**Current upstream branding note:** the Huawei CodeArts CLI 26.11.11 package currently renders a web client whose visible footer/title identifies as `OpenCode Desktop v1.19.6`. That branding comes from the CLI's bundled web-client assets, not from a separately installed OpenCode Android app. This Android wrapper does not yet rebrand those bundled assets.
