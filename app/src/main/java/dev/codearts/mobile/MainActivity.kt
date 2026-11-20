@@ -302,8 +302,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun beginStartup() {
-        if (!localMode || polling.get() || installing.get()) return
-        retryButton.text = "重新检测并启动本地 CLI"
+        if (polling.get() || installing.get()) return
+        retryButton.text = "重新检测并启动本地服务"
         val paths = RuntimeLayout.ensureDirectories(this)
         val missing = RuntimeLayout.missingRequirements(paths)
         if (missing.isNotEmpty()) {
@@ -375,7 +375,7 @@ class MainActivity : ComponentActivity() {
         polling.set(true)
         RuntimeStatus.lastError = null
         RuntimeStatus.lastExitCode = null
-        showStatus("正在启动 CodeArts 本地服务", "正在通过 PRoot 启动 codearts serve，等待本机 Web 服务就绪。")
+        showStatus("正在启动本地 CodeArts Web 服务", "正在通过 PRoot 启动官方 codearts serve，等待本机 Web 管理页面就绪。")
         appendLog("正在启动 codearts serve…")
         progress.visibility = View.VISIBLE
         try {
@@ -405,13 +405,9 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 polling.set(false)
                 progress.visibility = View.GONE
-                if (!localMode) {
-                    appendLog("本地 CLI 后台启动检查已结束；当前仍显示官方 WorkWeb。")
-                    return@runOnUiThread
-                }
                 if (connected) {
-                    appendLog("CodeArts CLI 服务已在 127.0.0.1:4096 监听，启动官方 TUI 客户端。")
-                    loadLocalTerminal()
+                    appendLog("官方 CodeArts 服务已在 127.0.0.1:4096 监听，加载服务自带 Web 管理页面。")
+                    loadLocalWebWorkbench()
                 } else {
                     val detail = RuntimeStatus.lastError
                         ?: "120 秒内未检测到 127.0.0.1:4096。日志：${paths.log.absolutePath}"
@@ -534,10 +530,6 @@ class MainActivity : ComponentActivity() {
                     installing.set(false)
                     retryButton.isEnabled = true
                     progress.visibility = View.GONE
-                    if (!localMode) {
-                        appendLog("本地运行环境安装已完成；当前仍显示官方 WorkWeb。")
-                        return@runOnUiThread
-                    }
                     val remaining = RuntimeLayout.missingRequirements(paths)
                     if (remaining.isEmpty()) {
                         appendLog("========== 初始化完成 ==========")
@@ -556,11 +548,6 @@ class MainActivity : ComponentActivity() {
                     installing.set(false)
                     retryButton.isEnabled = true
                     progress.visibility = View.GONE
-                    if (!localMode) {
-                        appendLog("本地运行环境安装失败（已保留日志）；当前仍显示官方 WorkWeb。")
-                        appendFileTail(paths.installLog, "安装日志")
-                        return@runOnUiThread
-                    }
                     val detail = (error.message ?: error.javaClass.simpleName) +
                         "\n\n完整输出已载入下方日志。"
                     showStatus("CodeArts 环境初始化失败", detail)
@@ -616,16 +603,14 @@ class MainActivity : ComponentActivity() {
     private fun showStatus(title: String, message: String) {
         statusTitle.text = title
         statusMessage.text = message
-        retryButton.text = if (localMode) "重新检测并启动本地 CLI" else "重新加载官方工作台"
+        retryButton.text = "重新检测并启动本地服务"
         statusPanel.visibility = View.VISIBLE
         retryButton.visibility = View.VISIBLE
         webView.visibility = View.GONE
     }
 
     private fun isLocalServer(uri: Uri): Boolean =
-        uri.scheme == "http" &&
-            (uri.host == "127.0.0.1" || uri.host == "localhost") &&
-            uri.port == SERVER_PORT
+        CodeArtsLocalWebEntry.isLocalService(uri.scheme.orEmpty(), uri.host.orEmpty(), uri.port)
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -636,8 +621,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         polling.set(false)
-        stopLocalAttachSession()
-        removeLocalTerminalBridge()
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.webChromeClient = null
@@ -648,11 +631,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val SERVER_URL = "http://127.0.0.1:4096/"
-        private const val SERVER_PORT = 4096
-        private const val LOCAL_TERMINAL_URL = "http://127.0.0.1:4096/__codearts/terminal"
-        private const val LOCAL_TERMINAL_PATH = "/__codearts/terminal"
-        private const val TERMINAL_BRIDGE_NAME = "AndroidTerminal"
+        private const val SERVER_PORT = CodeArtsLocalWebEntry.PORT
         private const val CLI_AUTH_URL = "https://codearts.huaweicloud.com/portal/settings/cli-auth"
         private const val MAX_VISIBLE_LOG_LINES = 260
     }
