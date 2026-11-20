@@ -212,7 +212,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }.toString()
                 }.getOrElse { error ->
-                    appendLog("PTY SHELL CATALOG ERROR: ${error.javaClass.simpleName}: ${error.message}")
+                    runOnUiThread {
+                        appendLog("PTY SHELL CATALOG ERROR: ${error.javaClass.simpleName}: ${error.message}")
+                    }
                     "[]"
                 }
 
