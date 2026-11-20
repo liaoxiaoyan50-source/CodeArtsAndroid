@@ -4,6 +4,7 @@
   const WORKSPACE = "/workspace";
   const API = window.location.origin;
   const $ = (id) => document.getElementById(id);
+  const welcomeTemplate = $("welcome-panel").cloneNode(true);
   const state = {
     view: "chat",
     sessions: [],
@@ -11,6 +12,7 @@
     messages: [],
     providers: [],
     models: [],
+    cagModels: [],
     agents: [],
     cags: [],
     permissions: [],
@@ -183,9 +185,8 @@
   function renderMessages() {
     const list = $("message-list");
     list.replaceChildren();
-    const welcome = $("welcome-panel");
     if (!state.activeSessionId || !state.messages.length) {
-      const panel = welcome.cloneNode(true);
+      const panel = welcomeTemplate.cloneNode(true);
       panel.id = "welcome-panel";
       panel.hidden = false;
       list.appendChild(panel);
@@ -310,9 +311,14 @@
   }
 
   async function loadProviders() {
-    const result = await api("/provider");
+    const results = await Promise.allSettled([api("/provider"), api("/cag/model")]);
+    if (results[0].status === "rejected") throw results[0].reason;
+    const result = results[0].value;
     const all = Array.isArray(result) ? result : (result && (result.all || result.providers)) || [];
     state.providers = all;
+    state.cagModels = results[1].status === "fulfilled"
+      ? ((results[1].value && results[1].value.models) || [])
+      : [];
     const models = [];
     all.forEach((provider) => {
       const entries = provider.models && typeof provider.models === "object" ? Object.entries(provider.models) : [];
@@ -361,11 +367,27 @@
       card.appendChild(make("p", "", model.providerName + " · " + model.modelID));
       container.appendChild(card);
     });
+    state.cagModels.forEach((model) => {
+      const card = make("article", "info-card");
+      card.appendChild(make("span", "card-tag", model.display_enabled === false ? "CodeArts · 已停用" : "CodeArts 模型"));
+      card.appendChild(make("h3", "", model.model_name || model.model_id || "未命名模型"));
+      card.appendChild(make("p", "", [model.provider_type || model.provider || "自定义提供商", model.api_format || model.model_type].filter(Boolean).join(" · ")));
+      const meta = make("div", "model-meta");
+      if (model.context_window || model.input_context_window) meta.appendChild(make("span", "", "上下文 " + (model.context_window || model.input_context_window)));
+      if (model.max_tokens) meta.appendChild(make("span", "", "最大输出 " + model.max_tokens));
+      card.appendChild(meta);
+      container.appendChild(card);
+    });
   }
 
   async function loadAgents() {
-    const result = await api("/agent");
-    state.agents = Array.isArray(result) ? result : (result && result.items) || [];
+    const results = await Promise.allSettled([api("/agent"), api("/cag/agent")]);
+    const standard = results[0].status === "fulfilled" ? results[0].value : [];
+    const codearts = results[1].status === "fulfilled" ? results[1].value : null;
+    const codeartsItems = codearts && (codearts.items || codearts.agents);
+    state.agents = Array.isArray(codeartsItems) && codeartsItems.length
+      ? codeartsItems
+      : (Array.isArray(standard) ? standard : (standard && standard.items) || []);
     const select = $("agent-select");
     const oldValue = select.value;
     select.replaceChildren();
@@ -614,7 +636,13 @@
       if (type === "message.part.delta" || type === "message.part.updated" || type === "message.updated") {
         if (!props.sessionID || props.sessionID === state.activeSessionId) scheduleRefresh();
       } else if (type === "session.idle") {
-        if (props.sessionID === state.activeSessionId) scheduleRefresh();
+        if (props.sessionID === state.activeSessionId) {
+          state.sending = false;
+          $("send-button").hidden = false;
+          $("stop-button").hidden = true;
+          updateSendState();
+          scheduleRefresh();
+        }
       } else if (type === "session.created" || type === "session.updated" || type === "session.deleted") {
         loadSessions().catch(() => {});
       } else if (type === "permission.asked" || type === "permission.replied" || type === "question.asked" || type === "question.replied") {
