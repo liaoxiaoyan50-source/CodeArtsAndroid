@@ -20,6 +20,10 @@ class CodeArtsFrontendRouterTest {
             CodeArtsFrontendRouter.resolve("GET", "http", "localhost", 4096, "/codearts.js"),
         )
         assertEquals(
+            CodeArtsFrontendRoute.FAVICON,
+            CodeArtsFrontendRouter.resolve("GET", "http", "127.0.0.1", 4096, "/favicon.ico"),
+        )
+        assertEquals(
             CodeArtsFrontendRoute.OPENAPI_DOCUMENT,
             CodeArtsFrontendRouter.resolve("GET", "http", "127.0.0.1", 4096, "/__codearts/openapi"),
         )
