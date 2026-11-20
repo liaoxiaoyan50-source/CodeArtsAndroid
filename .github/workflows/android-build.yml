@@ -64,6 +64,9 @@ jobs:
           else
             gh release create codearts-debug-signing-key-v1 "$HOME/.android/debug.keystore" --title "Internal CodeArtsAndroid Debug Signing Key v1" --notes "Private repository asset. Debug-only Android signing key; never use for production release signing." --prerelease
           fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
