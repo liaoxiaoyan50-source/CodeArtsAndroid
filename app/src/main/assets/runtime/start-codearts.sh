@@ -58,7 +58,7 @@ if [ -r "$SETTINGS_FILE" ]; then
   else
     echo "[CodeArts preflight] security.folderTrust.enabled=default(true)"
   fi
-  if grep -Fq '"/workspace"' "$SETTINGS_FILE" || grep -Fq '"/workspace"' "$SETTINGS_FILE"; then
+  if grep -Fq '"/workspace"' "$SETTINGS_FILE"; then
     echo "[CodeArts preflight] security.trustedFolders contains /workspace=true"
   else
     echo "[CodeArts preflight] security.trustedFolders contains /workspace=false"
