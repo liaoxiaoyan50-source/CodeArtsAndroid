@@ -65,6 +65,7 @@ grep -Fq 'CODEARTS_SERVER_PASSWORD' "$GUEST_SCRIPT" || fail "server password mus
 [[ "$(cat "$ATTACH_COMMAND_FILE")" == "$CODEARTS_ATTACH_COMMAND" ]] || fail "attach command not inherited"
 if grep -Fq "$CODEARTS_SERVER_PASSWORD" "$GUEST_SCRIPT"; then fail "server password must not be written to the guest script"; fi
 grep -Fq 'util-linux' "$BOOTSTRAP" || fail "Ubuntu bootstrap must install util-linux script(1)"
+grep -Fq 'apt-get install -y --no-install-recommends util-linux' "$GUEST_SCRIPT" || fail "existing Ubuntu runtimes must provision the PTY helper on demand"
 echo "PASS: official CodeArts attach launches with PTY, loopback credentials and /workspace bind"
 
 if env -u CODEARTS_SERVER_PASSWORD /bin/sh "$LAUNCHER" >/dev/null 2>&1; then fail "missing attach password should fail"; fi
