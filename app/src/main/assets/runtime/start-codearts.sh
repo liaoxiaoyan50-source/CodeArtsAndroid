@@ -71,6 +71,42 @@ CLI_BIN="$HOME/.codeartsdoer/installers/codearts"
 echo "[CodeArts preflight] starting the official local Web management service at http://127.0.0.1:4096/"
 echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
 
+# Export the exact OpenAPI contract from the installed CLI asynchronously. This
+# is the source of truth for a local CodeArts front end; do not infer endpoints
+# from the bundled OpenCode-derived Web UI. The export never blocks serve startup.
+(
+  set +e
+  API_DOC="$KERNEL_DATA_DIR/codearts-openapi.raw"
+  API_DOC_VERSION_FILE="$KERNEL_DATA_DIR/codearts-openapi.version"
+  API_DOC_TMP="$API_DOC.tmp"
+  API_DOC_VERSION_TMP="$API_DOC_VERSION_FILE.tmp"
+  API_DOC_ERROR="$KERNEL_DATA_DIR/codearts-generate.stderr"
+  mkdir -p "$KERNEL_DATA_DIR"
+
+  CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | tail -n 1 | tr -d '\\r' || true)"
+  SAVED_API_VERSION=""
+  if [ -r "$API_DOC_VERSION_FILE" ]; then
+    SAVED_API_VERSION="$(cat "$API_DOC_VERSION_FILE" 2>/dev/null || true)"
+  fi
+
+  if [ -s "$API_DOC" ] && [ -n "$CLI_VERSION" ] && [ "$CLI_VERSION" = "$SAVED_API_VERSION" ]; then
+    echo "[CodeArts API contract] Reusing cached OpenAPI for CLI $CLI_VERSION"
+  else
+    rm -f "$API_DOC_TMP" "$API_DOC_VERSION_TMP"
+    echo "[CodeArts API contract] Exporting the installed CLI OpenAPI in the background…"
+    if timeout 30s "$CLI_BIN" generate > "$API_DOC_TMP" 2> "$API_DOC_ERROR" &&
+      [ -s "$API_DOC_TMP" ] && grep -q '"paths"' "$API_DOC_TMP"; then
+      mv "$API_DOC_TMP" "$API_DOC"
+      printf '%s\\n' "$CLI_VERSION" > "$API_DOC_VERSION_TMP"
+      mv "$API_DOC_VERSION_TMP" "$API_DOC_VERSION_FILE"
+      echo "[CodeArts API contract] Exported $(wc -c < "$API_DOC") bytes for CLI $CLI_VERSION"
+    else
+      rm -f "$API_DOC_TMP" "$API_DOC_VERSION_TMP"
+      echo "[CodeArts API contract] Export failed or returned no OpenAPI paths; existing cache was preserved."
+    fi
+  fi
+) &
+
 exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4096
 GUEST_ENTRYPOINT
 chmod 700 "$GUEST_ENTRYPOINT_HOST"
