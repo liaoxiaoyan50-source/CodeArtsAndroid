@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var credentialButton: Button
     private lateinit var workspaceTrustButton: Button
     private lateinit var modeButton: TextView
+    private lateinit var modeBar: LinearLayout
     private var localMode = false
     private val polling = AtomicBoolean(false)
     private val installing = AtomicBoolean(false)
@@ -181,15 +182,23 @@ class MainActivity : ComponentActivity() {
         )
         statusPanel.addView(retryButton, LinearLayout.LayoutParams(-1, -2))
 
-        root.addView(webView, FrameLayout.LayoutParams(-1, -1))
-        root.addView(statusPanel, FrameLayout.LayoutParams(-1, -1))
-        root.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP))
+        modeBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setPadding(dp(12), 0, dp(12), 0)
+            setBackgroundColor(Color.rgb(13, 20, 34))
+            addView(modeButton, LinearLayout.LayoutParams(-2, -2))
+        }
         root.addView(
-            modeButton,
-            FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
-                setMargins(0, 0, dp(16), dp(18))
-            },
+            webView,
+            FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = dp(56) },
         )
+        root.addView(
+            statusPanel,
+            FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = dp(56) },
+        )
+        root.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP))
+        root.addView(modeBar, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
         setContentView(root)
         appendLog("CodeArtsAndroid 已启动，默认加载华为云官方 CodeArts WorkWeb。")
     }
