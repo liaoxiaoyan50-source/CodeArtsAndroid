@@ -9,6 +9,11 @@ bash -n "$ROOT/scripts/test-start-codearts.sh"
 bash -n "$ROOT/scripts/prepare-proot-loader.sh"
 bash -n "$ROOT/scripts/test-bootstrap-codearts-runtime.sh"
 bash -n "$ROOT/scripts/test-github-actions.sh"
+node --check "$ROOT/app/src/main/assets/codearts/codearts.js"
+if grep -RniE 'opencode|open code' "$ROOT/app/src/main/assets/codearts"; then
+  echo "FAIL: native CodeArts workbench assets must not contain OpenCode branding." >&2
+  exit 1
+fi
 "$ROOT/scripts/test-start-codearts.sh"
 bash "$ROOT/scripts/test-bootstrap-codearts-runtime.sh"
 "$ROOT/scripts/test-github-actions.sh"
