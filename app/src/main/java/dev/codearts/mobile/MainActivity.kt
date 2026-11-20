@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.webkit.HttpAuthHandler
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -30,6 +31,7 @@ import android.app.AlertDialog
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -183,6 +185,47 @@ class MainActivity : ComponentActivity() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val uri = request.url
+                if (!PtyShellApiCompatibility.shouldIntercept(
+                        method = request.method,
+                        scheme = uri.scheme.orEmpty(),
+                        host = uri.host.orEmpty(),
+                        port = uri.port,
+                        path = uri.path.orEmpty(),
+                    )
+                ) {
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                // CodeArts CLI 26.11.11 currently routes /pty/shells through /pty/:ptyID.
+                // Supply the exact OpenCode-compatible shell list from the local Ubuntu rootfs.
+                val body = runCatching {
+                    org.json.JSONArray().apply {
+                        PtyShellCatalog.list(RuntimeLayout.from(this@MainActivity).rootfs).forEach { shell ->
+                            put(
+                                org.json.JSONObject()
+                                    .put("path", shell.path)
+                                    .put("name", shell.name)
+                                    .put("acceptable", shell.acceptable),
+                            )
+                        }
+                    }.toString()
+                }.getOrElse { error ->
+                    appendLog("PTY SHELL CATALOG ERROR: ${error.javaClass.simpleName}: ${error.message}")
+                    "[]"
+                }
+
+                return WebResourceResponse(
+                    "application/json",
+                    "UTF-8",
+                    200,
+                    "OK",
+                    mapOf("Cache-Control" to "no-store"),
+                    ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)),
+                )
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 if (isLocalServer(uri)) return false
