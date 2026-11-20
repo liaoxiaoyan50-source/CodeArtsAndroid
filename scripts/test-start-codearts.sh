@@ -48,6 +48,7 @@ contains "$TMP/workspace:/workspace" || fail "workspace bind mount missing"
 
 GUEST_SCRIPT="$TMP/rootfs/tmp/codearts-serve-entrypoint.sh"
 [[ -s "$GUEST_SCRIPT" ]] || fail "guest entrypoint not written into Ubuntu rootfs"
+bash -n "$GUEST_SCRIPT" || fail "generated Ubuntu entrypoint must be valid Bash"
 grep -Fq 'export HOME=/root' "$GUEST_SCRIPT" || fail "guest HOME must be explicit"
 grep -Fq 'export USERPROFILE=/root' "$GUEST_SCRIPT" || fail "guest USERPROFILE must be explicit"
 grep -Fq 'export KERNEL_DATA_DIR=/root/.codeartsdoer/cli-data' "$GUEST_SCRIPT" || fail "CodeArts KERNEL_DATA_DIR must explicitly match APK settings path"
