@@ -68,7 +68,7 @@ else
 fi
 stat -c '[CodeArts preflight] workspace_mode=%a owner=%u:%g path=%n' /workspace 2>&1 || true
 CLI_BIN="$HOME/.codeartsdoer/installers/codearts"
-echo "[CodeArts preflight] starting the official local Web management service at http://127.0.0.1:4096/"
+echo "[CodeArts preflight] starting the official local Web management service at http://127.0.0.1:4097/"
 echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
 
 # Export the exact OpenAPI contract from the installed CLI asynchronously. This
@@ -115,7 +115,7 @@ echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
   fi
 ) &
 
-exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4096
+exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4097
 GUEST_ENTRYPOINT
 chmod 700 "$GUEST_ENTRYPOINT_HOST"
 

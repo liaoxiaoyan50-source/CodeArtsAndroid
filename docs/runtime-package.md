@@ -32,7 +32,7 @@ The installer rejects absolute archive paths and paths that resolve outside the 
 5. Refresh the guest `/etc/resolv.conf` using DNS servers reported by Android (with public resolver fallback when Android reports none).
 6. Set `PROOT_LOADER` to the APK-extracted `nativeLibraryDir/libproot-loader.so`; copy `bootstrap-codearts.sh` into the guest and execute it through Android PRoot launched by `/system/bin/linker64`.
 7. The guest bootstrap verifies Linux ARM64, dpkg arm64 and Ubuntu 24.04; installs prerequisites; downloads and executes the Huawei Cloud official CodeArts CLI installer; then verifies `codearts --version` and `codearts help`.
-8. Verify the CLI executable at `/root/.codeartsdoer/installers/codearts`; then launch `codearts serve` on loopback port 4096 and load its page in Android WebView.
+8. Verify the CLI executable at `/root/.codeartsdoer/installers/codearts`; then launch `codearts serve --hostname 127.0.0.1 --port 4097` on loopback port 4097 and load its page in Android WebView.
 
 If bootstrap fails, the app retains the verified PRoot and rootfs. A retry only re-runs the missing CLI bootstrap rather than reinstalling the runtime.
 

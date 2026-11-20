@@ -113,7 +113,7 @@ jobs:
             The Android debug signing keystore is persisted in GitHub Actions cache so subsequent APKs are signature-compatible.
             Package id: dev.codearts.mobile.stable (one-time side-by-side migration from earlier rotating debug signatures).
             The APK starts the official Huawei Cloud CodeArts CLI in Android/Bionic PRoot + Ubuntu 24.04 ARM64.
-            Android WebView opens the Web management page served by the local codearts serve process at 127.0.0.1:4096.
+            Android WebView opens the Web management page served by the local codearts serve process at 127.0.0.1:4097.
             The app does not load the cloud WorkWeb or bundle a replacement dashboard/TUI.
             mDNS and LAN exposure remain disabled; local service access is loopback-only.
             Runtime payloads are downloaded and verified on first launch.

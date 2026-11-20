@@ -163,7 +163,7 @@ class MainActivity : ComponentActivity() {
         root.addView(statusPanel, FrameLayout.LayoutParams(-1, -1))
         root.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP))
         setContentView(root)
-        appendLog("CodeArtsAndroid 已启动，准备打开自带本地工作台。")
+        appendLog("CodeArtsAndroid 已启动，准备打开官方 CLI 本地 Web 管理页面。")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -186,39 +186,6 @@ class MainActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val uri = request.url
-                val workbenchAsset = CodeArtsWorkbenchRouter.resolve(
-                    method = request.method,
-                    scheme = uri.scheme.orEmpty(),
-                    host = uri.host.orEmpty(),
-                    port = uri.port,
-                    path = uri.path.orEmpty(),
-                )
-                if (workbenchAsset != null) {
-                    return runCatching {
-                        val mimeType = when {
-                            workbenchAsset.endsWith(".html") -> "text/html"
-                            workbenchAsset.endsWith(".css") -> "text/css"
-                            workbenchAsset.endsWith(".js") -> "application/javascript"
-                            else -> "application/octet-stream"
-                        }
-                        WebResourceResponse(
-                            mimeType,
-                            "UTF-8",
-                            200,
-                            "OK",
-                            mapOf(
-                                "Cache-Control" to "no-store",
-                                "X-Content-Type-Options" to "nosniff",
-                            ),
-                            assets.open(workbenchAsset),
-                        )
-                    }.getOrElse { error ->
-                        runOnUiThread {
-                            appendLog("WORKBENCH ASSET ERROR: $workbenchAsset · ${error.message}")
-                        }
-                        null
-                    }
-                }
                 // Preserve the narrow PTY compatibility response for the official CodeArts API.
                 if (!PtyShellApiCompatibility.shouldIntercept(
                         method = request.method,
@@ -340,11 +307,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun loadLocalWebWorkbench() {
+    private fun loadOfficialLocalWebUi() {
         statusPanel.visibility = View.GONE
         webView.visibility = View.VISIBLE
         progress.visibility = View.VISIBLE
-        appendLog("打开 CodeArtsAndroid 本地工作台；后端使用手机上的 CodeArts CLI API：${CodeArtsLocalWebEntry.HOME_URL}")
+        appendLog("WebView 直接打开官方 CodeArts CLI Web 管理页面：${CodeArtsLocalWebEntry.HOME_URL}")
         webView.loadUrl(CodeArtsLocalWebEntry.HOME_URL)
     }
 
@@ -453,11 +420,11 @@ class MainActivity : ComponentActivity() {
                 polling.set(false)
                 progress.visibility = View.GONE
                 if (connected) {
-                    appendLog("CodeArts CLI API 已在 127.0.0.1:4096 监听，加载 APK 内的 CodeArts 本地工作台。")
-                    loadLocalWebWorkbench()
+                    appendLog("官方 CodeArts CLI Web 管理页面已就绪，WebView 正在加载 ${CodeArtsLocalWebEntry.HOME_URL}")
+                    loadOfficialLocalWebUi()
                 } else {
                     val detail = RuntimeStatus.lastError
-                        ?: "120 秒内未检测到 127.0.0.1:4096。日志：${paths.log.absolutePath}"
+                        ?: "120 秒内未检测到 ${CodeArtsLocalWebEntry.BIND_HOST}:${CodeArtsLocalWebEntry.PORT}。日志：${paths.log.absolutePath}"
                     showStatus("CodeArts 服务未就绪", detail)
                     appendLog("SERVICE NOT READY: $detail")
                     appendFileTail(paths.log, "CodeArts 服务日志")
