@@ -141,28 +141,9 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { showWorkspaceTrustDialog() }
         }
         retryButton = Button(this).apply {
-            text = "重新加载官方工作台"
-            setOnClickListener {
-                if (localMode) beginStartup() else loadOfficialWorkWeb()
-            }
+            text = "重新检测并启动本地服务"
+            setOnClickListener { beginStartup() }
         }
-        modeButton = TextView(this).apply {
-            text = "本地 CLI"
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dp(16), dp(11), dp(16), dp(11))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(24).toFloat()
-                setColor(Color.rgb(24, 48, 65))
-                setStroke(dp(1), Color.rgb(69, 214, 188))
-            }
-            elevation = dp(6).toFloat()
-            contentDescription = "切换官方云端工作台和本地 CodeArts CLI"
-            setOnClickListener { toggleProductMode() }
-        }
-
         statusPanel.addView(statusTitle, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(statusMessage, LinearLayout.LayoutParams(-1, -2))
         statusPanel.addView(logHeader, LinearLayout.LayoutParams(-1, -2))
@@ -177,25 +158,11 @@ class MainActivity : ComponentActivity() {
         )
         statusPanel.addView(retryButton, LinearLayout.LayoutParams(-1, -2))
 
-        modeBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setPadding(dp(12), 0, dp(12), 0)
-            setBackgroundColor(Color.rgb(13, 20, 34))
-            addView(modeButton, LinearLayout.LayoutParams(-2, -2))
-        }
-        root.addView(
-            webView,
-            FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = dp(56) },
-        )
-        root.addView(
-            statusPanel,
-            FrameLayout.LayoutParams(-1, -1).apply { bottomMargin = dp(56) },
-        )
+        root.addView(webView, FrameLayout.LayoutParams(-1, -1))
+        root.addView(statusPanel, FrameLayout.LayoutParams(-1, -1))
         root.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP))
-        root.addView(modeBar, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM))
         setContentView(root)
-        appendLog("CodeArtsAndroid 已启动，默认加载华为云官方 CodeArts WorkWeb。")
+        appendLog("CodeArtsAndroid 已启动，准备打开本机 CodeArts 官方 Web 管理页面。")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
