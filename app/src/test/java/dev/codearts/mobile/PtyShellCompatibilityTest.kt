@@ -99,7 +99,7 @@ class PtyShellCompatibilityTest {
                 method = "GET",
                 scheme = "http",
                 host = "127.0.0.1",
-                port = 4096,
+                port = 4097,
                 path = "/pty/shells",
             ),
         )
@@ -108,7 +108,16 @@ class PtyShellCompatibilityTest {
                 method = "GET",
                 scheme = "http",
                 host = "localhost",
-                port = 4096,
+                port = 4097,
+                path = "/pty/shells",
+            ),
+        )
+        assertFalse(
+            PtyShellApiCompatibility.shouldIntercept(
+                method = "GET",
+                scheme = "http",
+                host = "127.0.0.1",
+                port = 4097,
                 path = "/pty/shells",
             ),
         )
@@ -117,7 +126,7 @@ class PtyShellCompatibilityTest {
                 method = "POST",
                 scheme = "http",
                 host = "127.0.0.1",
-                port = 4096,
+                port = 4097,
                 path = "/pty/shells",
             ),
         )
@@ -126,7 +135,7 @@ class PtyShellCompatibilityTest {
                 method = "GET",
                 scheme = "http",
                 host = "127.0.0.1",
-                port = 4096,
+                port = 4097,
                 path = "/pty/pty_123",
             ),
         )
@@ -135,7 +144,7 @@ class PtyShellCompatibilityTest {
                 method = "GET",
                 scheme = "https",
                 host = "127.0.0.1",
-                port = 4096,
+                port = 4097,
                 path = "/pty/shells",
             ),
         )
@@ -144,7 +153,7 @@ class PtyShellCompatibilityTest {
                 method = "GET",
                 scheme = "http",
                 host = "192.168.1.2",
-                port = 4096,
+                port = 4097,
                 path = "/pty/shells",
             ),
         )
