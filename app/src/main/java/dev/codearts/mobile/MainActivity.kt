@@ -448,7 +448,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun beginStartup() {
-        if (polling.get() || installing.get()) return
+        if (!localMode || polling.get() || installing.get()) return
         retryButton.text = "重新检测并启动本地 CLI"
         val paths = RuntimeLayout.ensureDirectories(this)
         val missing = RuntimeLayout.missingRequirements(paths)
@@ -556,11 +556,11 @@ class MainActivity : ComponentActivity() {
                     return@runOnUiThread
                 }
                 if (connected) {
-                    appendLog("CodeArts Web 服务已在 127.0.0.1:4096 监听，正在打开管理页面。")
-                    statusPanel.visibility = View.GONE
-                    webView.visibility = View.INVISIBLE
-                    appendLog("加载 CodeArtsAndroid 原生工作台；OpenCode 内置网页不再作为产品界面展示。")
-                    webView.loadUrl(SERVER_URL)
+                    appendLog("CodeArts CLI 服务已在 127.0.0.1:4096 监听。")
+                    showStatus(
+                        "本地 CodeArts CLI 服务已启动",
+                        "PRoot + Ubuntu 24.04 ARM64 中的官方 CLI 服务正在运行。\n\n注意：官方 WorkWeb 是华为云云端工作台，不会自动连接此本地服务。当前本地运行状态与日志可在此查看。",
+                    )
                 } else {
                     val detail = RuntimeStatus.lastError
                         ?: "120 秒内未检测到 127.0.0.1:4096。日志：${paths.log.absolutePath}"
@@ -756,6 +756,7 @@ class MainActivity : ComponentActivity() {
     private fun showStatus(title: String, message: String) {
         statusTitle.text = title
         statusMessage.text = message
+        retryButton.text = if (localMode) "重新检测并启动本地 CLI" else "重新加载官方工作台"
         statusPanel.visibility = View.VISIBLE
         retryButton.visibility = View.VISIBLE
         webView.visibility = View.GONE
