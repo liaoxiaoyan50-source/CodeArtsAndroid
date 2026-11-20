@@ -78,12 +78,20 @@ echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
   set +e
   API_DOC="$KERNEL_DATA_DIR/codearts-openapi.raw"
   API_DOC_VERSION_FILE="$KERNEL_DATA_DIR/codearts-openapi.version"
+  API_DOC_CURRENT_VERSION_FILE="$KERNEL_DATA_DIR/codearts-openapi.current-version"
   API_DOC_TMP="$API_DOC.tmp"
   API_DOC_VERSION_TMP="$API_DOC_VERSION_FILE.tmp"
+  API_DOC_CURRENT_VERSION_TMP="$API_DOC_CURRENT_VERSION_FILE.tmp"
   API_DOC_ERROR="$KERNEL_DATA_DIR/codearts-generate.stderr"
   mkdir -p "$KERNEL_DATA_DIR"
 
   CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | tail -n 1 | tr -d '\\r' || true)"
+  if [ -n "$CLI_VERSION" ]; then
+    printf '%s\\n' "$CLI_VERSION" > "$API_DOC_CURRENT_VERSION_TMP"
+    mv "$API_DOC_CURRENT_VERSION_TMP" "$API_DOC_CURRENT_VERSION_FILE"
+  else
+    rm -f "$API_DOC_CURRENT_VERSION_TMP" "$API_DOC_CURRENT_VERSION_FILE"
+  fi
   SAVED_API_VERSION=""
   if [ -r "$API_DOC_VERSION_FILE" ]; then
     SAVED_API_VERSION="$(cat "$API_DOC_VERSION_FILE" 2>/dev/null || true)"
