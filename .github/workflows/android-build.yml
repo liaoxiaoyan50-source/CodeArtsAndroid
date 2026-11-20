@@ -78,6 +78,11 @@ jobs:
         run: |
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Prepare bundled xterm.js terminal assets
+        run: bash ./scripts/prepare-terminal-assets.sh
       - name: Prepare Android PRoot guest loader
         run: bash ./scripts/prepare-proot-loader.sh
       - name: Validate source
