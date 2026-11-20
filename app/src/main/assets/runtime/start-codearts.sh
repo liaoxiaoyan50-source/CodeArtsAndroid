@@ -80,7 +80,7 @@ echo "[CodeArts preflight] exporting official server OpenAPI via codearts genera
 if timeout 30s "$CLI_BIN" generate > "$API_DOC_TMP" 2> "$API_DOC_ERROR" && [ -s "$API_DOC_TMP" ]; then
   mv "$API_DOC_TMP" "$API_DOC"
   echo "[CodeArts preflight] OpenAPI description exported: $API_DOC ($(wc -c < "$API_DOC") bytes)"
-  sed -n '1,3p' "$API_DOC" | sed 's/./&/g' | cut -c1-180
+  head -n 3 "$API_DOC" | cut -c1-180
 else
   rm -f "$API_DOC_TMP"
   echo "[CodeArts preflight] WARNING: codearts generate failed or returned empty output; native workbench will show API discovery error."
