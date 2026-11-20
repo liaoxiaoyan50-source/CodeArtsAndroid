@@ -68,41 +68,8 @@ else
 fi
 stat -c '[CodeArts preflight] workspace_mode=%a owner=%u:%g path=%n' /workspace 2>&1 || true
 CLI_BIN="$HOME/.codeartsdoer/installers/codearts"
-API_DOC="$KERNEL_DATA_DIR/codearts-openapi.raw"
-API_DOC_VERSION_FILE="$KERNEL_DATA_DIR/codearts-openapi.version"
-API_DOC_TMP="$API_DOC.tmp"
-API_DOC_VERSION_TMP="$API_DOC_VERSION_FILE.tmp"
-API_DOC_ERROR="$KERNEL_DATA_DIR/codearts-generate.stderr"
-mkdir -p "$KERNEL_DATA_DIR"
-
-# Reuse the installed CLI's OpenAPI document until the CLI version changes.
-# This keeps normal app startup fast while still refreshing the API schema after upgrades.
-CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | tail -n 1 | tr -d '\\r' || true)"
-SAVED_API_VERSION=""
-if [ -r "$API_DOC_VERSION_FILE" ]; then
-  SAVED_API_VERSION="$(cat "$API_DOC_VERSION_FILE" 2>/dev/null || true)"
-fi
-
-if [ -s "$API_DOC" ] && [ -n "$CLI_VERSION" ] && [ "$CLI_VERSION" = "$SAVED_API_VERSION" ]; then
-  echo "[CodeArts preflight] Reusing cached OpenAPI description for CLI $CLI_VERSION"
-else
-  echo "[CodeArts preflight] exporting official server OpenAPI via codearts generate (CLI $CLI_VERSION)"
-  if timeout 30s "$CLI_BIN" generate > "$API_DOC_TMP" 2> "$API_DOC_ERROR" && [ -s "$API_DOC_TMP" ]; then
-    mv "$API_DOC_TMP" "$API_DOC"
-    printf '%s\\n' "$CLI_VERSION" > "$API_DOC_VERSION_TMP"
-    mv "$API_DOC_VERSION_TMP" "$API_DOC_VERSION_FILE"
-    echo "[CodeArts preflight] OpenAPI description exported: $API_DOC ($(wc -c < "$API_DOC") bytes)"
-    head -n 3 "$API_DOC" | cut -c1-180
-  else
-    rm -f "$API_DOC_TMP" "$API_DOC_VERSION_TMP"
-    echo "[CodeArts preflight] WARNING: codearts generate failed or returned empty output; native workbench will show API discovery error."
-    if [ -s "$API_DOC_ERROR" ]; then
-      tail -n 8 "$API_DOC_ERROR"
-    fi
-  fi
-fi
-
-echo "[CodeArts preflight] launching official CodeArts CLI serve"
+echo "[CodeArts preflight] starting the official local Web management service at http://127.0.0.1:4096/"
+echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
 
 exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4096
 GUEST_ENTRYPOINT
