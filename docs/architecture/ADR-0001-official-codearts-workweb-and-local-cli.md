@@ -1,70 +1,53 @@
-# ADR-0001: Official CodeArts WorkWeb and local CLI modes
+# ADR-0001: Separate Huawei Cloud WorkWeb from the local CodeArts CLI UI
 
-- Status: Accepted; dual entry points implemented
-- Date: 2026-11-20
+- Status: Reconciled with the current product behavior
+- Date: 2026-11-21
 
 ## Context
 
-The APK must present Huawei's official CodeArts WorkWeb while retaining the user's separate requirement to run the Huawei CodeArts Agent CLI locally inside Android/Bionic PRoot + Ubuntu ARM64.
+The Android product must run Huawei CodeArts Agent CLI locally in Android/Bionic PRoot + Ubuntu ARM64. The user wants a graphical WebView experience, and specifically does not want the local page branded as OpenCode to be represented as the Huawei Cloud CodeArts Workbench.
 
-These are different interfaces and execution locations.
+## Verified product distinction
 
-## Evidence
+Huawei publishes two distinct products/deployment forms:
 
-The official WorkWeb page at:
+1. **Huawei Cloud CodeArts Web Workbench** at `https://devcloud.cn-north-4.huaweicloud.com/chat/home`. It is a cloud-hosted workbench.
+2. **CodeArts Agent CLI local service**. `codearts serve` is documented as a headless local server; its local Web management page/MCP entry is described through the optional mDNS `.local` route. The current installed local service page identifies itself as OpenCode Desktop v1.19.6.
 
-`https://devcloud.cn-north-4.huaweicloud.com/chat/home`
+Huawei's desktop/web guide describes separate feature sets. In the desktop task-creation procedure, users can select a workspace or open a local folder. The web task-creation procedure does not include that local-folder selection step. Public documentation does not describe a supported setting to route the cloud Workbench's Agent execution to a user's phone-local CodeArts CLI server.
 
-is a Huawei DevCloud-hosted web application using Huawei Cloud web login/session state and cloud APIs.
-
-Huawei's current CLI guide documents a separate local contract:
-
-- `codearts serve` starts a headless local server, defaulting to `127.0.0.1:4096`.
-- `codearts attach <url>` connects a CLI TUI client to a running server and accepts server credentials, `--continue`, `--session`, and `--fork`.
-- `codearts generate` exports the local server's OpenAPI document and JavaScript SDK examples.
-- The CLI TUI supports slash commands such as `/help`, `/sessions`, `/models`, `/agents`, and `/mcps`.
-
-Official CLI references:
+CLI documentation:
 - https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0034.html
-- https://support.huaweicloud.com/usermanual-cli/codeartsagent_cli_0014.html
+
+Desktop/web documentation:
+- https://support.huaweicloud.com/usermanual-codeartsdesktop/desktop_0001.html
+- https://support.huaweicloud.com/usermanual-codeartsdesktop/desktop_0007.html
 
 ## Decision
 
-The APK exposes two explicit modes.
+- Keep the APK's execution engine local: official CodeArts CLI inside PRoot + Ubuntu.
+- Do not load the cloud Workbench and claim that its tasks execute locally.
+- Do not label the CLI's OpenCode-derived local management page as Huawei's official CodeArts Workbench.
+- Before implementing a local graphical front end, obtain the exact OpenAPI document from the installed CLI with `codearts generate`.
+- Build against the actual local API contract. The resulting Android front end may follow CodeArts interaction/visual patterns, but it must be identified as an Android local adapter, not Huawei's official web app.
 
-### 1. Official WorkWeb (default)
+## Interface contract acquisition
 
-- Load Huawei's official `/chat/home` page directly in Android WebView.
-- Keep Huawei-owned HTTPS login/navigation inside WebView.
-- Preserve the Huawei Cloud cookie and embedded login flow.
-- Remove the local JavaScript terminal bridge before navigating to cloud content.
-
-### 2. Local CodeArts TUI (on demand)
-
-- Start the official CLI's headless `codearts serve` in the persistent Android foreground service.
-- Generate ephemeral server username/password credentials in the Android app process and pass them only to the local PRoot processes.
-- Start a second PRoot process for the official `codearts attach http://127.0.0.1:4096 --dir /workspace` client.
-- Use util-linux `script(1)` to allocate a pseudo-terminal for the TUI.
-- Render the PTY stream with bundled xterm.js in an APK-owned local WebView page.
-- Forward touch-keyboard input from xterm.js to the attach process stdin.
-- Keep the local WebView JavaScript bridge enabled only for the APK-owned terminal page; remove it before leaving that page.
-
-The attach command receives server credentials through `CODEARTS_SERVER_USERNAME` and `CODEARTS_SERVER_PASSWORD` environment variables, not command-line arguments. The local server continues to bind only to loopback.
+The CLI's `codearts generate` command prints the local service OpenAPI document and JavaScript SDK examples. The app exports it asynchronously at startup, caches it by CLI version, and shares a sanitized copy in Downloads. Example/default payloads are removed; current AK/SK and server credentials are redacted before the shared copy is written.
 
 ## Security boundaries
 
-- No JavaScript bridge is exposed to the Huawei Cloud WorkWeb page.
-- No remote page is allowed to call the local terminal bridge.
-- The CLI service remains bound to `127.0.0.1`; do not enable mDNS or LAN/public access.
-- CLI AK/SK remain encrypted with Android Keystore.
-- Local server credentials are ephemeral and redacted from logs.
+- Local CLI service remains bound to `127.0.0.1:4096`; mDNS and LAN exposure stay disabled.
+- Do not allow the cloud Workbench page to access local service credentials or APIs.
+- Do not forward Huawei Cloud cookies/tokens to the local CLI.
+- Do not infer compatibility from matching URL paths or from the OpenCode-derived UI.
+- Compare actual request/response schemas, streaming behavior, file operations and task lifecycle before implementing any adapter.
 
-## Acceptance criteria
+## Acceptance criteria for the next local UI iteration
 
-- APK startup shows official Huawei WorkWeb.
-- Entering local mode installs/checks the runtime, starts `codearts serve`, and opens the official CLI TUI through `codearts attach`.
-- TUI input/output round-trips through a real PTY (not plain pipe mode).
-- The local workspace path is `/workspace`.
-- Returning to official WorkWeb closes the attach TUI and removes the JavaScript bridge, while the explicitly managed foreground CLI service remains available.
-- Unit tests cover attach command construction and terminal asset routing.
-- Real-device acceptance still covers PTY sizing, keyboard/IME behavior, touch selection, Huawei WorkWeb authentication, and local TUI interaction.
+- The UI does not display OpenCode branding.
+- Chat, sessions, task lifecycle, model/provider metadata and file operations are driven by actual local CodeArts OpenAPI operations.
+- No stubbed or fabricated API responses.
+- AK/SK and server credentials never enter shared exports or logs.
+- Local server remains loopback-only.
+- Any CodeArts-inspired custom UI is clearly identified as this Android project's local adapter, not official Huawei web source.
