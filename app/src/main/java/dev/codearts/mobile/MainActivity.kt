@@ -273,7 +273,10 @@ class MainActivity : ComponentActivity() {
 
         val settingsFile = CodeArtsWorkspaceTrustSettings.settingsFile(paths.rootfs)
         val trustConfirmationRequired = try {
-            CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(settingsFile)
+            CodeArtsWorkspaceTrustSettings.requiresTrustConfirmation(
+                settingsFile,
+                CodeArtsWorkspaceTrustSettings.GUEST_WORKSPACE_PATH,
+            )
         } catch (error: Exception) {
             showStatus(
                 "无法读取 CodeArts 工作区信任设置",
@@ -284,14 +287,25 @@ class MainActivity : ComponentActivity() {
         }
         if (trustConfirmationRequired) {
             workspaceTrustButton.visibility = View.VISIBLE
-            val reason = if (settingsFile.exists()) {
-                "settings.json 中 enabled=true 或 enabled 字段缺失"
+            val reason = if (!settingsFile.exists()) {
+                "settings.json 尚不存在"
             } else {
-                "settings.json 尚不存在，首次运行前必须显式初始化信任设置"
+                val legacyRestricted = CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settingsFile)
+                val folderTrustEnabled = CodeArtsWorkspaceTrustSettings.isFolderTrustEnabled(settingsFile)
+                val workspaceTrusted = CodeArtsWorkspaceTrustSettings.isWorkspaceTrusted(
+                    settingsFile,
+                    CodeArtsWorkspaceTrustSettings.GUEST_WORKSPACE_PATH,
+                )
+                when {
+                    legacyRestricted -> "旧版受限模式 enabled=true"
+                    folderTrustEnabled && !workspaceTrusted ->
+                        "security.folderTrust.enabled=true，但 security.trustedFolders 尚未包含 /workspace"
+                    else -> "工作区信任配置尚未完成"
+                }
             }
             showStatus(
                 "CodeArts 工作区尚未获信任",
-                "检测到 $reason。CLI 的 serve 是无交互进程，不能在启动后弹出终端信任选项。点击“信任此运行环境并继续”后查看影响范围并确认。",
+                "原因：$reason。旧版顶层 enabled=false 不会自动把新版 CLI 的 /workspace 加入 trustedFolders。点击下方按钮，只信任应用工作目录 /workspace。",
             )
             appendLog("工作区信任配置未就绪：$reason")
             appendLog("配置文件：${settingsFile.absolutePath}")
@@ -396,36 +410,41 @@ class MainActivity : ComponentActivity() {
     private fun showWorkspaceTrustDialog() {
         val paths = RuntimeLayout.from(this)
         val settingsFile = CodeArtsWorkspaceTrustSettings.settingsFile(paths.rootfs)
+        val workspacePath = CodeArtsWorkspaceTrustSettings.GUEST_WORKSPACE_PATH
         val currentState = if (!settingsFile.exists()) {
             "当前 settings.json 不存在。"
         } else {
-            val enabled = runCatching {
-                CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settingsFile)
+            runCatching {
+                val legacyRestricted = CodeArtsWorkspaceTrustSettings.isRestrictedModeEnabled(settingsFile)
+                val folderTrustEnabled = CodeArtsWorkspaceTrustSettings.isFolderTrustEnabled(settingsFile)
+                val trusted = CodeArtsWorkspaceTrustSettings.isWorkspaceTrusted(settingsFile, workspacePath)
+                "旧版受限模式 enabled=$legacyRestricted；security.folderTrust.enabled=$folderTrustEnabled；/workspace 已信任=$trusted。"
             }.getOrElse { error ->
                 showStatus("无法解析 CodeArts 设置文件", error.message ?: error.javaClass.simpleName)
                 return
             }
-            "当前 settings.json 的 enabled=$enabled。"
         }
         AlertDialog.Builder(this)
-            .setTitle("初始化并信任 CodeArts 工作区？")
+            .setTitle("只信任 CodeArts 应用工作目录？")
             .setMessage(
-                "$currentState 华为云官方 CLI 文档说明：settings.json 中 enabled=true 表示开启受限使用模式；官方提供的非交互处理方式是将它设为 false。\n\n" +
-                    "注意：这不是只给 /workspace 添加白名单，而是关闭当前 Ubuntu PRoot 环境中 root 用户的 CLI 受限使用模式。命令执行与 Agent 工具将不再受此受限模式拦截。\n\n" +
-                    "本 APK 只将应用自己的工作目录挂载为 /workspace，并挂载运行所需的 /dev、/proc、/sys；没有直接挂载手机共享存储。但 PRoot 不是 Android 安全隔离边界。请只在信任当前项目文件来源时继续。\n\n" +
-                    "确认后会在此路径显式创建或更新 settings.json，并校验 enabled=false：\n${settingsFile.absolutePath}"
+                "$currentState\n\n" +
+                    "根因：当前 CLI 有两套独立设置。顶层 enabled=false 只处理旧版受限模式；新版 folder-trust-middleware 还会检查 security.folderTrust.enabled 与 security.trustedFolders。\n\n" +
+                    "确认后，本 APK 会把 guest 路径 $workspacePath 合并到 security.trustedFolders，并保留 security.folderTrust.enabled=true（若原来已显式关闭则保持关闭）。不会把 /、/root 或手机共享存储加入信任列表，也不会关闭新版目录信任机制。若旧版顶层 enabled=true，会同时按华为云 CLI FAQ 将它改为 false。\n\n" +
+                    "设置文件：\n${settingsFile.absolutePath}"
             )
-            .setNegativeButton("保持安全模式", null)
-            .setPositiveButton("我信任，写入 enabled=false") { _, _ ->
+            .setNegativeButton("保持不变", null)
+            .setPositiveButton("只信任 /workspace 并继续") { _, _ ->
                 runCatching {
-                    CodeArtsWorkspaceTrustSettings.setRestrictedModeEnabled(settingsFile, false)
+                    CodeArtsWorkspaceTrustSettings.trustWorkspace(settingsFile, workspacePath)
                 }.onSuccess {
                     workspaceTrustButton.visibility = View.GONE
-                    appendLog("已显式写入并校验 settings.json enabled=false。")
+                    appendLog("已将 $workspacePath 合并到 security.trustedFolders。")
+                    appendLog("security.folderTrust.enabled 保持开启（除非原配置已显式关闭）。")
+                    appendLog("旧版顶层 enabled=false，并已校验新旧两套设置。")
                     appendLog("配置文件：${settingsFile.absolutePath}")
                     beginStartup()
                 }.onFailure { error ->
-                    showStatus("保存工作区信任设置失败", error.message ?: error.javaClass.simpleName)
+                    showStatus("保存 CodeArts 工作区信任设置失败", error.message ?: error.javaClass.simpleName)
                     appendLog("WORKSPACE TRUST SAVE ERROR: ${error.javaClass.name}: ${error.message}")
                 }
             }
