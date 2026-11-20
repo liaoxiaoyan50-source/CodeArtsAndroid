@@ -150,10 +150,12 @@
         body: { title: "新会话" },
       });
       if (!created || !created.id) throw new Error("本地服务没有返回会话 ID");
-      state.activeSessionId = created.id;
+      const createdId = created.id;
+      state.activeSessionId = createdId;
       state.messages = [];
       await loadSessions();
-      state.activeSessionId = created.id;
+      state.activeSessionId = createdId;
+      if (!state.sessions.some((item) => item.id === createdId)) state.sessions.unshift(created);
       renderSessions();
       renderMessages();
       updateChatHeading();
@@ -356,7 +358,7 @@
   function renderModels() {
     const container = $("model-cards");
     container.replaceChildren();
-    if (!state.models.length) {
+    if (!state.models.length && !state.cagModels.length) {
       container.appendChild(make("div", "empty-state", "本地服务暂未返回可用模型。检查 CodeArts CLI 的模型配置。"));
       return;
     }
