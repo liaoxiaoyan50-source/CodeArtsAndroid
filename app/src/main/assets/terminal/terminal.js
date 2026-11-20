@@ -1,12 +1,12 @@
 (() => {
   "use strict";
   const terminal = new Terminal({
-    cols: 80,
-    rows: 28,
+    cols: 64,
+    rows: 24,
     convertEol: false,
     cursorBlink: true,
     scrollback: 5000,
-    fontSize: 11,
+    fontSize: 10,
     lineHeight: 1.12,
     fontFamily: '"Cascadia Code","Noto Sans Mono CJK SC",monospace',
     theme: {
@@ -48,6 +48,13 @@
     }
   });
 
+  const sendControl = (value) => {
+    window.AndroidTerminal?.sendInput(value);
+    terminal.focus();
+  };
+  document.getElementById("escape-key").addEventListener("click", () => sendControl("\\x1b"));
+  document.getElementById("tab-key").addEventListener("click", () => sendControl("\\t"));
+  document.getElementById("ctrl-c-key").addEventListener("click", () => sendControl("\\x03"));
   document.getElementById("reconnect").addEventListener("click", () => {
     window.AndroidTerminal?.restart();
   });
