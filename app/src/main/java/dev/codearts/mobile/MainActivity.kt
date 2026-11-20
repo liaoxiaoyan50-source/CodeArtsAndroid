@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
         root = FrameLayout(this).apply { setBackgroundColor(Color.rgb(17, 24, 39)) }
         webView = WebView(this).apply {
             visibility = View.GONE
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(11, 18, 32))
         }
         configureWebView()
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
