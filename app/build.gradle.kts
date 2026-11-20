@@ -10,7 +10,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = providers.gradleProperty("ciVersionCode").orNull?.toIntOrNull() ?: 7
-        versionName = "0.5.5"
+        versionName = "0.5.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
