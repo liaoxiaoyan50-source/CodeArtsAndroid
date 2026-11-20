@@ -117,7 +117,7 @@ class PtyShellCompatibilityTest {
                 method = "GET",
                 scheme = "http",
                 host = "127.0.0.1",
-                port = 4097,
+                port = 4096,
                 path = "/pty/shells",
             ),
         )
