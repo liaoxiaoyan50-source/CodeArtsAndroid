@@ -111,7 +111,9 @@ jobs:
             Package id: dev.codearts.mobile.stable (one-time side-by-side migration from earlier rotating debug signatures).
             This APK downloads pinned Android/Bionic PRoot and Canonical Ubuntu 24.04 ARM64 at first launch,
             verifies their SHA-256 digests, installs the official Huawei Cloud CodeArts CLI inside PRoot,
-            and hosts the official CodeArts web management UI in Android WebView.
+            exports the installed CLI server OpenAPI via "codearts generate", and hosts the Android-owned
+            CodeArts-branded local workbench in WebView. The workbench sends actual API calls to the
+            official local "codearts serve" backend; it does not load the bundled OpenCode web UI.
             Runtime payloads are downloaded on first launch and are not embedded in the APK.
           files: app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
