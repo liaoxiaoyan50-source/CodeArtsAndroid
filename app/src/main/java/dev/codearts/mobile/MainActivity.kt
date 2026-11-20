@@ -337,7 +337,7 @@ class MainActivity : ComponentActivity() {
         if (CodeArtsCredentialVault.load(this) == null) {
             showStatus(
                 "需要配置 CodeArts 认证",
-                "CLI 已成功启动，但当前缺少 CODEARTS_CLI_AK / CODEARTS_CLI_SK。点击下方“配置 / 更新 CodeArts AK、SK”，保存后即可继续启动。",
+                "尚未启动本地服务：缺少 CODEARTS_CLI_AK / CODEARTS_CLI_SK。点击“配置 / 更新 CodeArts AK、SK”，保存后即可继续启动。",
             )
             appendLog("未配置 CLI AK/SK，暂停服务启动。")
             return
