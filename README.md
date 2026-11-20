@@ -71,3 +71,14 @@ GitHub Actions 会额外检查稳定签名证书指纹、APK 包名和 ARM64 PRo
 ## 本地安全
 
 CodeArts 服务只绑定 `127.0.0.1`。官方文档明确提醒 `serve` 是本地开发服务，不应暴露到公网。PRoot 的 fake-root 不是 Android 内核安全边界。
+
+
+## Official CodeArts WorkWeb compatibility status
+
+The reference URL `https://devcloud.cn-north-4.huaweicloud.com/chat/home` is the Huawei DevCloud-hosted CodeArts WorkWeb frontend (`CodeArtsWorkWeb/126.11.2.20261117152919` in the unauthenticated HTML inspected on 2026-11-20). It uses the Huawei Cloud `/chat/login` flow, the `cftk` web-session cookie, and its chat bundle includes a request to `/codebaseservice/v1/cloudagent`.
+
+This hosted WorkWeb is not currently proven to be a frontend for the local `codearts serve` endpoint. Huawei's CLI documentation defines `serve` as a headless local server and documents `attach` as a CLI client connection, while `codearts generate` exports that server's separate OpenAPI document.
+
+Do not change the default local-first APK to a cloud-only WebView and claim that it runs the local Ubuntu workspace. Before implementing an adapter, obtain both (a) a redacted authenticated WorkWeb network trace and (b) the actual local `codearts generate` OpenAPI output, then build an operation-by-operation compatibility matrix. The detailed investigation is in [ADR-0001](docs/architecture/ADR-0001-official-codearts-workweb-and-local-cli.md).
+
+The generic native workbench currently in the prototype is **not** the official Huawei WorkWeb and is not the final user experience.
