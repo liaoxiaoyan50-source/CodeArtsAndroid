@@ -1,36 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HTML="$ROOT/app/src/main/assets/workbench/index.html"
-CSS="$ROOT/app/src/main/assets/workbench/workbench.css"
-JS="$ROOT/app/src/main/assets/workbench/workbench.js"
-ROUTER="$ROOT/app/src/main/java/dev/codearts/mobile/CodeArtsWorkbenchRouter.kt"
+ENTRY="$ROOT/app/src/main/java/dev/codearts/mobile/CodeArtsLocalWebEntry.kt"
 ACTIVITY="$ROOT/app/src/main/java/dev/codearts/mobile/MainActivity.kt"
+LAUNCHER="$ROOT/app/src/main/assets/runtime/start-codearts.sh"
+SERVICE="$ROOT/app/src/main/java/dev/codearts/mobile/CodeArtsRuntimeService.kt"
+WORKBENCH_ASSETS="$ROOT/app/src/main/assets/workbench"
+WORKBENCH_ROUTER="$ROOT/app/src/main/java/dev/codearts/mobile/CodeArtsWorkbenchRouter.kt"
 
-for file in "$HTML" "$CSS" "$JS" "$ROUTER"; do
-  [[ -s "$file" ]] || { echo "FAIL: local workbench file missing: $file" >&2; exit 1; }
+for file in "$ENTRY" "$ACTIVITY" "$LAUNCHER" "$SERVICE"; do
+  [[ -s "$file" ]] || { echo "FAIL: required local Web UI source missing: $file" >&2; exit 1; }
 done
 
-grep -Fq 'CodeArts' "$HTML"
-grep -Fq '本地工作台' "$HTML"
-! grep -Fq 'OpenCode Desktop' "$HTML"
-! grep -Fq 'OpenCode Desktop' "$CSS"
-! grep -Fq 'OpenCode Desktop' "$JS"
-! grep -Fq 'devcloud.cn-north-4.huaweicloud.com/chat/home' "$HTML"
-grep -Fq '"/prompt_async"' "$JS"
-grep -Fq 'new EventSource(apiUrl("/event"))' "$JS"
-grep -Fq 'api("/cag/model")' "$JS"
-grep -Fq 'api("/cag/agent")' "$JS"
-grep -Fq 'api("/permission/"' "$JS"
-grep -Fq 'api("/question/"' "$JS"
-grep -Fq 'CodeArtsWorkbenchRouter.resolve' "$ACTIVITY"
-grep -Fq 'workbench/index.html' "$ROUTER"
+grep -Fq 'const val PORT = 4097' "$ENTRY"
+grep -Fq 'const val HOME_URL = "http://127.0.0.1:4097/"' "$ENTRY"
+grep -Fq 'exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4097' "$LAUNCHER"
+grep -Fq 'CodeArts 本地 Web 管理服务：127.0.0.1:4097' "$SERVICE"
+grep -Fq 'webView.loadUrl(CodeArtsLocalWebEntry.HOME_URL)' "$ACTIVITY"
+! grep -Fq 'CodeArtsWorkbenchRouter.resolve' "$ACTIVITY"
+! grep -Fq 'assets.open(workbenchAsset)' "$ACTIVITY"
+[[ ! -d "$WORKBENCH_ASSETS" ]] || { echo "FAIL: APK must not package a replacement workbench UI." >&2; exit 1; }
+[[ ! -f "$WORKBENCH_ROUTER" ]] || { echo "FAIL: APK must not intercept the official CLI Web UI root/static assets." >&2; exit 1; }
 
-if command -v node >/dev/null 2>&1; then
-  node --check "$JS"
-else
-  echo "FAIL: Node.js is required to syntax-check the local workbench JavaScript." >&2
-  exit 1
-fi
-
-echo "PASS: CodeArts local workbench assets, API wiring and no-OpenCode-brand checks."
+echo "PASS: WebView loads the official CLI Web UI directly on loopback port 4097; no replacement UI is bundled."
