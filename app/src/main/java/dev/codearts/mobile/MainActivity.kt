@@ -53,6 +53,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var modeButton: TextView
     private lateinit var modeBar: LinearLayout
     private var localMode = false
+    private var attachSession: CodeArtsAttachSession? = null
+    private var localTerminalLoaded = false
+    private val terminalBridge = LocalTerminalBridge()
     private val polling = AtomicBoolean(false)
     private val installing = AtomicBoolean(false)
     private val liveLog = RuntimeLogBuffer(MAX_VISIBLE_LOG_LINES)
@@ -276,8 +279,10 @@ class MainActivity : ComponentActivity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
+                if (isLocalTerminal(uri)) return false
                 if (isLocalServer(uri)) return false
                 if (OfficialWorkWebPolicy.shouldKeepInWebView(uri.scheme.orEmpty(), uri.host.orEmpty())) {
+                    removeLocalTerminalBridge()
                     return false
                 }
                 if (uri.scheme == "https") {
@@ -301,6 +306,8 @@ class MainActivity : ComponentActivity() {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
+                val current = url?.let(Uri::parse)
+                if (current != null && !isLocalTerminal(current)) removeLocalTerminalBridge()
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -308,6 +315,7 @@ class MainActivity : ComponentActivity() {
                 val currentUrl = url?.let(Uri::parse)
                 if (currentUrl != null &&
                     (isLocalServer(currentUrl) ||
+                        isLocalTerminal(currentUrl) ||
                         OfficialWorkWebPolicy.shouldKeepInWebView(
                             currentUrl.scheme.orEmpty(),
                             currentUrl.host.orEmpty(),
@@ -319,7 +327,8 @@ class MainActivity : ComponentActivity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                 if (request.isForMainFrame) {
-                    val title = if (localMode) "本地 CodeArts CLI 页面加载失败" else "官方 CodeArts WorkWeb 加载失败"
+                    removeLocalTerminalBridge()
+                    val title = if (localMode) "本地 CodeArts TUI 加载失败" else "官方 CodeArts WorkWeb 加载失败"
                     showStatus(title, "${error.description}\n请检查网络后重试。")
                     appendLog("WEBVIEW ERROR: ${error.description}")
                 }
@@ -417,6 +426,11 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+            CodeArtsFrontendRoute.LOCAL_TERMINAL -> assetResponse("terminal/index.html", "text/html", headers)
+            CodeArtsFrontendRoute.TERMINAL_SCRIPT -> assetResponse("terminal/terminal.js", "application/javascript", headers)
+            CodeArtsFrontendRoute.TERMINAL_STYLESHEET -> assetResponse("terminal/terminal.css", "text/css", headers)
+            CodeArtsFrontendRoute.XTERM_SCRIPT -> assetResponse("terminal/xterm.js", "application/javascript", headers)
+            CodeArtsFrontendRoute.XTERM_STYLESHEET -> assetResponse("terminal/xterm.css", "text/css", headers)
         }
     }
 
@@ -431,6 +445,9 @@ class MainActivity : ComponentActivity() {
 
     private fun loadOfficialWorkWeb() {
         localMode = false
+        localTerminalLoaded = false
+        stopLocalAttachSession()
+        removeLocalTerminalBridge()
         modeButton.text = "本地 CLI"
         retryButton.text = "重新加载官方工作台"
         statusPanel.visibility = View.GONE
@@ -438,6 +455,91 @@ class MainActivity : ComponentActivity() {
         progress.visibility = View.VISIBLE
         appendLog("加载华为云官方 CodeArts WorkWeb：${OfficialWorkWebPolicy.HOME_URL}")
         webView.loadUrl(OfficialWorkWebPolicy.HOME_URL)
+    }
+
+    private fun loadLocalTerminal() {
+        if (!localMode) return
+        statusPanel.visibility = View.GONE
+        progress.visibility = View.VISIBLE
+        localTerminalLoaded = true
+        webView.removeJavascriptInterface(TERMINAL_BRIDGE_NAME)
+        webView.addJavascriptInterface(terminalBridge, TERMINAL_BRIDGE_NAME)
+        webView.visibility = View.VISIBLE
+        appendLog("启动华为云官方 CodeArts attach TUI，连接手机本机 127.0.0.1:4096。")
+        webView.loadUrl(LOCAL_TERMINAL_URL)
+    }
+
+    private fun isLocalTerminal(uri: Uri): Boolean =
+        isLocalServer(uri) && uri.path == LOCAL_TERMINAL_PATH
+
+    private fun removeLocalTerminalBridge() {
+        webView.removeJavascriptInterface(TERMINAL_BRIDGE_NAME)
+        localTerminalLoaded = false
+    }
+
+    private fun stopLocalAttachSession() {
+        attachSession?.stop()
+        attachSession = null
+    }
+
+    private fun appendTerminalOutput(value: String) {
+        if (!localMode || !localTerminalLoaded || isFinishing || isDestroyed) return
+        val quoted = org.json.JSONObject.quote(value)
+        runOnUiThread {
+            if (localMode && localTerminalLoaded && !isFinishing && !isDestroyed) {
+                webView.evaluateJavascript("window.codeartsTerminalWrite($quoted)", null)
+            }
+        }
+    }
+
+    private fun startLocalAttachSession() {
+        if (!localMode || !localTerminalLoaded || attachSession?.isRunning == true) return
+        val session = CodeArtsAttachSession(
+            context = this,
+            onOutput = ::appendTerminalOutput,
+            onExit = { exitCode ->
+                appendTerminalOutput("\r\n\\x1b[90mCodeArts TUI 已退出（exit=$exitCode）。点击“重新连接”可再次进入。\\x1b[0m\r\n")
+            },
+        )
+        attachSession = session
+        runCatching {
+            session.start()
+        }.onFailure { error ->
+            appendTerminalOutput("\r\n\\x1b[31m无法启动官方 CodeArts TUI：${error.message}\\x1b[0m\r\n")
+            appendLog("CODEARTS ATTACH ERROR: ${error.javaClass.simpleName}: ${error.message}")
+        }
+    }
+
+    private fun restartLocalAttachSession() {
+        val previous = attachSession
+        attachSession = null
+        previous?.stop()
+        Thread({
+            Thread.sleep(650)
+            runOnUiThread {
+                if (localMode && localTerminalLoaded) startLocalAttachSession()
+            }
+        }, "codearts-attach-restart").start()
+    }
+
+    private inner class LocalTerminalBridge {
+        @android.webkit.JavascriptInterface
+        fun onReady() {
+            runOnUiThread {
+                progress.visibility = View.GONE
+                startLocalAttachSession()
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun sendInput(value: String) {
+            attachSession?.sendInput(value)
+        }
+
+        @android.webkit.JavascriptInterface
+        fun restart() {
+            runOnUiThread { restartLocalAttachSession() }
+        }
     }
 
     private fun toggleProductMode() {
@@ -565,11 +667,8 @@ class MainActivity : ComponentActivity() {
                     return@runOnUiThread
                 }
                 if (connected) {
-                    appendLog("CodeArts CLI 服务已在 127.0.0.1:4096 监听。")
-                    showStatus(
-                        "本地 CodeArts CLI 服务已启动",
-                        "PRoot + Ubuntu 24.04 ARM64 中的官方 CLI 服务正在运行。\n\n注意：官方 WorkWeb 是华为云云端工作台，不会自动连接此本地服务。当前本地运行状态与日志可在此查看。",
-                    )
+                    appendLog("CodeArts CLI 服务已在 127.0.0.1:4096 监听，启动官方 TUI 客户端。")
+                    loadLocalTerminal()
                 } else {
                     val detail = RuntimeStatus.lastError
                         ?: "120 秒内未检测到 127.0.0.1:4096。日志：${paths.log.absolutePath}"
@@ -794,6 +893,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         polling.set(false)
+        stopLocalAttachSession()
+        removeLocalTerminalBridge()
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.webChromeClient = null
@@ -806,6 +907,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val SERVER_URL = "http://127.0.0.1:4096/"
         private const val SERVER_PORT = 4096
+        private const val LOCAL_TERMINAL_URL = "http://127.0.0.1:4096/__codearts/terminal"
+        private const val LOCAL_TERMINAL_PATH = "/__codearts/terminal"
+        private const val TERMINAL_BRIDGE_NAME = "AndroidTerminal"
         private const val CLI_AUTH_URL = "https://codearts.huaweicloud.com/portal/settings/cli-auth"
         private const val MAX_VISIBLE_LOG_LINES = 260
     }
