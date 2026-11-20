@@ -17,7 +17,7 @@ grep -Fq '本地工作台' "$HTML"
 ! grep -Fq 'OpenCode Desktop' "$CSS"
 ! grep -Fq 'OpenCode Desktop' "$JS"
 ! grep -Fq 'devcloud.cn-north-4.huaweicloud.com/chat/home' "$HTML"
-grep -Fq 'session.prompt_async' "$JS"
+grep -Fq '"/prompt_async"' "$JS"
 grep -Fq 'new EventSource(apiUrl("/event"))' "$JS"
 grep -Fq 'api("/cag/model")' "$JS"
 grep -Fq 'api("/cag/agent")' "$JS"
@@ -25,7 +25,6 @@ grep -Fq 'api("/permission/"' "$JS"
 grep -Fq 'api("/question/"' "$JS"
 grep -Fq 'CodeArtsWorkbenchRouter.resolve' "$ACTIVITY"
 grep -Fq 'workbench/index.html' "$ROUTER"
-grep -Fq '"/session"' "$ROUTER" || true
 
 if command -v node >/dev/null 2>&1; then
   node --check "$JS"
