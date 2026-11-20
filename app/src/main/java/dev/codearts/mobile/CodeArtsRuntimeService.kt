@@ -8,8 +8,11 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import android.widget.Toast
 import java.io.FileOutputStream
 import java.io.OutputStreamWriter
 import java.util.concurrent.Executors
@@ -19,6 +22,7 @@ class CodeArtsRuntimeService : Service() {
     private val watcher = Executors.newSingleThreadExecutor()
     @Volatile private var process: Process? = null
     private val stopping = AtomicBoolean(false)
+    private val apiContractExportStarted = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -109,6 +113,7 @@ class CodeArtsRuntimeService : Service() {
         }
 
         stopping.set(false)
+        apiContractExportStarted.set(false)
         RuntimeStatus.lastError = null
         RuntimeStatus.lastExitCode = null
         val (username, password) = ServerSession.create()
@@ -136,6 +141,10 @@ class CodeArtsRuntimeService : Service() {
                 cliCredentials.accessKey,
                 cliCredentials.secretKey,
             )
+            exportLocalApiContractWhenReady(
+                rootfs = paths.rootfs,
+                secrets = listOf(username, password, cliCredentials.accessKey, cliCredentials.secretKey),
+            )
             watcher.execute {
                 val exitCode = runCatching { child.waitFor() }.getOrDefault(-1)
                 runCatching { outputReader.join(5_000) }
@@ -155,6 +164,51 @@ class CodeArtsRuntimeService : Service() {
             ServerSession.clear()
             RuntimeStatus.lastError = "启动失败：${error.javaClass.simpleName}: ${error.message}"
             stopSelf()
+        }
+    }
+
+    private fun exportLocalApiContractWhenReady(rootfs: java.io.File, secrets: List<String>) {
+        if (!apiContractExportStarted.compareAndSet(false, true)) return
+        Thread({
+            val dataDir = java.io.File(rootfs, "root/.codeartsdoer/cli-data")
+            val contractFile = java.io.File(dataDir, "codearts-openapi.raw")
+            val generatedVersion = java.io.File(dataDir, "codearts-openapi.version")
+            val currentVersion = java.io.File(dataDir, "codearts-openapi.current-version")
+            val deadline = System.currentTimeMillis() + API_CONTRACT_EXPORT_WAIT_MILLIS
+
+            while (!stopping.get() && System.currentTimeMillis() < deadline) {
+                val current = runCatching { currentVersion.readText(Charsets.UTF_8).trim() }.getOrDefault("")
+                val generated = runCatching { generatedVersion.readText(Charsets.UTF_8).trim() }.getOrDefault("")
+                if (current.isNotBlank() && current == generated && contractFile.isFile && contractFile.length() > 0L) {
+                    val destination = CodeArtsApiContractExporter.exportToDownloads(this, contractFile, secrets)
+                    val message = if (destination != null) {
+                        "CodeArts 本地 API 契约已脱敏导出：$destination"
+                    } else {
+                        "CodeArts API 契约已生成，但安全校验/下载导出未完成；原始文件仍保留在应用私有运行目录。"
+                    }
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+                    }
+                    return@Thread
+                }
+                try {
+                    Thread.sleep(API_CONTRACT_EXPORT_POLL_MILLIS)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+            }
+            if (!stopping.get()) {
+                Handler(Looper.getMainLooper()).post {
+                    Toast.makeText(
+                        applicationContext,
+                        "本地 API 契约暂未导出；CodeArts 服务不受影响，可稍后重启应用重试。",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }, "codearts-api-contract-export").apply {
+            isDaemon = true
+            start()
         }
     }
 
@@ -292,6 +346,8 @@ class CodeArtsRuntimeService : Service() {
         const val ACTION_STOP = "dev.codearts.mobile.action.STOP"
         private const val CHANNEL_ID = "codearts_local_runtime"
         private const val NOTIFICATION_ID = 4109
+        private const val API_CONTRACT_EXPORT_WAIT_MILLIS = 40_000L
+        private const val API_CONTRACT_EXPORT_POLL_MILLIS = 1_000L
     }
 }
 
