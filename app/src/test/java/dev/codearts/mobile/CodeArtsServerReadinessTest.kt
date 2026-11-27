@@ -12,48 +12,52 @@ import org.junit.Test
 
 class CodeArtsServerReadinessTest {
     @Test fun acceptsOnlyTheLoopbackServerThatChallengesAndAcceptsTheAppCredentials() {
-        withServer(requireAuthentication = true) { url ->
+        withServer(requireAuthentication = true) { url, port ->
             assertTrue(
                 CodeArtsServerReadiness.isReady(
                     url = url,
                     username = "mobile-user",
                     password = "mobile-password",
+                    expectedPort = port,
                 ),
             )
         }
     }
 
     @Test fun rejectsAServiceThatDoesNotRequireTheAppBasicAuthCredentials() {
-        withServer(requireAuthentication = false) { url ->
+        withServer(requireAuthentication = false) { url, port ->
             assertFalse(
                 CodeArtsServerReadiness.isReady(
                     url = url,
                     username = "mobile-user",
                     password = "mobile-password",
+                    expectedPort = port,
                 ),
             )
         }
     }
 
     @Test fun rejectsWrongCredentialsEvenWhenAnotherServerIsListening() {
-        withServer(requireAuthentication = true) { url ->
+        withServer(requireAuthentication = true) { url, port ->
             assertFalse(
                 CodeArtsServerReadiness.isReady(
                     url = url,
                     username = "wrong-user",
                     password = "wrong-password",
+                    expectedPort = port,
                 ),
             )
         }
     }
 
     @Test fun rejectsAnAuthenticatedNonHtmlApiResponseAsTheWebEntry() {
-        withServer(requireAuthentication = true, contentType = "application/json") { url ->
+        withServer(requireAuthentication = true, contentType = "application/json") { url, port ->
             assertFalse(
                 CodeArtsServerReadiness.isReady(
                     url = url,
                     username = "mobile-user",
                     password = "mobile-password",
+                    expectedPort = port,
                 ),
             )
         }
@@ -72,10 +76,10 @@ class CodeArtsServerReadinessTest {
     private fun withServer(
         requireAuthentication: Boolean,
         contentType: String = "text/html; charset=utf-8",
-        block: (String) -> Unit,
+        block: (String, Int) -> Unit,
     ) {
         FakeHttpServer(requireAuthentication, contentType).use { server ->
-            block("http://127.0.0.1:${server.port}/")
+            block("http://127.0.0.1:${server.port}/", server.port)
         }
     }
 
