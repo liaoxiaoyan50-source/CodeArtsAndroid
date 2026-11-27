@@ -1,8 +1,11 @@
 package dev.codearts.mobile
 
-import com.sun.net.httpserver.HttpServer
-import java.net.InetSocketAddress
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,7 +47,7 @@ class CodeArtsServerReadinessTest {
         }
     }
 
-    @Test fun rejectsAAuthenticatedNonHtmlApiResponseAsTheWebEntry() {
+    @Test fun rejectsAnAuthenticatedNonHtmlApiResponseAsTheWebEntry() {
         withServer(requireAuthentication = true, contentType = "application/json") { url ->
             assertFalse(
                 CodeArtsServerReadiness.isReady(
@@ -71,28 +74,82 @@ class CodeArtsServerReadinessTest {
         contentType: String = "text/html; charset=utf-8",
         block: (String) -> Unit,
     ) {
-        val expectedAuthorization = "Basic " + Base64.getEncoder().encodeToString(
+        FakeHttpServer(requireAuthentication, contentType).use { server ->
+            block("http://127.0.0.1:${server.port}/")
+        }
+    }
+
+    private class FakeHttpServer(
+        private val requireAuthentication: Boolean,
+        private val contentType: String,
+    ) : AutoCloseable {
+        private val expectedAuthorization = "Basic " + Base64.getEncoder().encodeToString(
             "mobile-user:mobile-password".toByteArray(Charsets.UTF_8),
         )
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { exchange ->
-            val suppliedAuthorization = exchange.requestHeaders.getFirst("Authorization")
-            if (requireAuthentication && suppliedAuthorization != expectedAuthorization) {
-                exchange.responseHeaders.add("WWW-Authenticate", "Basic realm=\"CodeArts\"")
-                exchange.sendResponseHeaders(401, -1)
-            } else {
-                val body = "<!doctype html><html><body>CodeArts</body></html>".toByteArray(Charsets.UTF_8)
-                exchange.responseHeaders.add("Content-Type", contentType)
-                exchange.sendResponseHeaders(200, body.size.toLong())
-                exchange.responseBody.use { it.write(body) }
-            }
-            exchange.close()
+        private val running = AtomicBoolean(true)
+        private val serverSocket = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        val port: Int = serverSocket.localPort
+        private val worker = Thread(::serve).apply {
+            name = "codearts-readiness-test-server"
+            isDaemon = true
+            start()
         }
-        server.start()
-        try {
-            block("http://127.0.0.1:${server.address.port}/")
-        } finally {
-            server.stop(0)
+
+        private fun serve() {
+            while (running.get()) {
+                val client = try {
+                    serverSocket.accept()
+                } catch (_: IOException) {
+                    return
+                }
+                try {
+                    client.use(::respond)
+                } catch (_: Exception) {
+                    // A disconnected test client must not keep the fake server alive.
+                }
+            }
+        }
+
+        private fun respond(socket: Socket) {
+            val reader = socket.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+            var authorization: String? = null
+            var line = reader.readLine()
+            while (!line.isNullOrEmpty()) {
+                val separator = line.indexOf(':')
+                if (separator > 0 && line.substring(0, separator).equals("Authorization", ignoreCase = true)) {
+                    authorization = line.substring(separator + 1).trim()
+                }
+                line = reader.readLine()
+            }
+
+            val unauthorized = requireAuthentication && authorization != expectedAuthorization
+            val body = if (unauthorized) {
+                ByteArray(0)
+            } else {
+                "<!doctype html><html><body>CodeArts</body></html>".toByteArray(Charsets.UTF_8)
+            }
+            val response = buildString {
+                if (unauthorized) {
+                    append("HTTP/1.1 401 Unauthorized\r\n")
+                    append("WWW-Authenticate: Basic realm=\\"CodeArts\\"\r\n")
+                } else {
+                    append("HTTP/1.1 200 OK\r\n")
+                    append("Content-Type: $contentType\r\n")
+                }
+                append("Content-Length: ${body.size}\r\n")
+                append("Connection: close\r\n\r\n")
+            }.toByteArray(Charsets.ISO_8859_1)
+            socket.getOutputStream().apply {
+                write(response)
+                write(body)
+                flush()
+            }
+        }
+
+        override fun close() {
+            running.set(false)
+            serverSocket.close()
+            worker.join(1_000)
         }
     }
 }
