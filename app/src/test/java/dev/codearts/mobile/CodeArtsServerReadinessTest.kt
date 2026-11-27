@@ -131,7 +131,7 @@ class CodeArtsServerReadinessTest {
             val response = buildString {
                 if (unauthorized) {
                     append("HTTP/1.1 401 Unauthorized\r\n")
-                    append("WWW-Authenticate: Basic realm=\\"CodeArts\\"\r\n")
+                    append("WWW-Authenticate: Basic realm=\"CodeArts\"\r\n")
                 } else {
                     append("HTTP/1.1 200 OK\r\n")
                     append("Content-Type: $contentType\r\n")
