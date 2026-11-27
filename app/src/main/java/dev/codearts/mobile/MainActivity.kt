@@ -33,8 +33,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : ComponentActivity() {
@@ -607,12 +605,12 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, "完整日志已复制，可以直接粘贴发送", Toast.LENGTH_SHORT).show()
     }
 
-    private fun checkLocalPort(): Boolean = try {
-        Socket().use { it.connect(InetSocketAddress("127.0.0.1", SERVER_PORT), 500) }
-        true
-    } catch (_: Exception) {
-        false
-    }
+    private fun checkLocalPort(): Boolean =
+        CodeArtsServerReadiness.isReady(
+            url = CodeArtsLocalWebEntry.HOME_URL,
+            username = ServerSession.username,
+            password = ServerSession.password,
+        )
 
     private fun showStatus(title: String, message: String) {
         statusTitle.text = title
