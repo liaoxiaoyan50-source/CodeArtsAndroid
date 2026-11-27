@@ -63,6 +63,19 @@ class CodeArtsServerReadinessTest {
         }
     }
 
+    @Test fun rejectsAValidCodeArtsLikeServerWhenItsPortIsNotTheExpectedPort() {
+        withServer(requireAuthentication = true) { url, port ->
+            assertFalse(
+                CodeArtsServerReadiness.isReady(
+                    url = url,
+                    username = "mobile-user",
+                    password = "mobile-password",
+                    expectedPort = if (port == 65535) port - 1 else port + 1,
+                ),
+            )
+        }
+    }
+
     @Test fun rejectsNonLoopbackUrlsBeforeOpeningAConnection() {
         assertFalse(
             CodeArtsServerReadiness.isReady(
