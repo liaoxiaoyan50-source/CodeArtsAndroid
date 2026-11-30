@@ -61,6 +61,16 @@ class OpenCodeV2SseTranslatorTest {
     }
 
     @Test
+    fun `converts legacy JSON heartbeat event to V2 SSE heartbeat comment`() {
+        val result = OpenCodeV2SseTranslator.translateFrame(
+            """data: {"id":"evt_128","type":"server.heartbeat","properties":{}}""",
+            receivedAtMillis = 600L,
+        )
+
+        assertEquals(": heartbeat\\n\\n", (result as OpenCodeV2SseTranslation.Frame).value)
+    }
+
+    @Test
     fun `ignores SSE heartbeat comments without producing a V2 event`() {
         val result = OpenCodeV2SseTranslator.translateFrame(": heartbeat\n\n", receivedAtMillis = 400L)
 
