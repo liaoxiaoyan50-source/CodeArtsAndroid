@@ -296,6 +296,7 @@ internal object OpenCodeV2ResponseTranslator {
 
     private fun toV2Revert(v1: JSONObject?): JSONObject? {
         if (v1 == null) return null
+        if (!v1.stringOrNull("diff").isNullOrEmpty()) return null
         val messageID = v1.stringOrNull("messageID") ?: return null
         return JSONObject()
             .put("messageID", messageID)
