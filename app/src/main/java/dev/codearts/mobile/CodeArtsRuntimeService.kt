@@ -143,6 +143,9 @@ class CodeArtsRuntimeService : Service() {
             )
             exportLocalApiContractWhenReady(
                 rootfs = paths.rootfs,
+                logFile = paths.log,
+                username = username,
+                password = password,
                 secrets = listOf(username, password, cliCredentials.accessKey, cliCredentials.secretKey),
             )
             watcher.execute {
@@ -167,7 +170,13 @@ class CodeArtsRuntimeService : Service() {
         }
     }
 
-    private fun exportLocalApiContractWhenReady(rootfs: java.io.File, secrets: List<String>) {
+    private fun exportLocalApiContractWhenReady(
+        rootfs: java.io.File,
+        logFile: java.io.File,
+        username: String,
+        password: String,
+        secrets: List<String>,
+    ) {
         if (!apiContractExportStarted.compareAndSet(false, true)) return
         Thread({
             val dataDir = java.io.File(rootfs, "root/.codeartsdoer/cli-data")
@@ -189,6 +198,7 @@ class CodeArtsRuntimeService : Service() {
                     Handler(Looper.getMainLooper()).post {
                         Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
                     }
+                    inspectOriginalWebUi(logFile, username, password, secrets)
                     return@Thread
                 }
                 try {
@@ -205,10 +215,44 @@ class CodeArtsRuntimeService : Service() {
                         Toast.LENGTH_LONG,
                     ).show()
                 }
+                inspectOriginalWebUi(logFile, username, password, secrets)
             }
         }, "codearts-api-contract-export").apply {
             isDaemon = true
             start()
+        }
+    }
+
+    private fun inspectOriginalWebUi(
+        logFile: java.io.File,
+        username: String,
+        password: String,
+        secrets: List<String>,
+    ) {
+        val report = runCatching {
+            CodeArtsWebUiContractInspector.inspect(username, password)
+        }.fold(
+            onSuccess = { inventory ->
+                buildString {
+                    appendLine("=== Original CodeArts Web UI API inventory ===")
+                    appendLine("Detected browser API protocol: ${inventory.protocol}")
+                    appendLine("JavaScript entry points: ${inventory.scriptPaths.size}")
+                    inventory.scriptPaths.forEach { appendLine("Web UI JS: $it") }
+                    appendLine("Recognized API routes: ${inventory.apiPaths.size}")
+                    inventory.apiPaths.forEach { appendLine("Web UI API: $it") }
+                    appendLine("Source code and credentials were not retained.")
+                }
+            },
+            onFailure = { error ->
+                "=== Original CodeArts Web UI API inventory ===\\n" +
+                    "Inspection unavailable: ${error.javaClass.simpleName}: ${error.message}\\n"
+            },
+        )
+        runCatching {
+            OutputStreamWriter(FileOutputStream(logFile, true), Charsets.UTF_8).buffered().use { writer ->
+                writer.newLine()
+                writer.write(CredentialLogRedactor.redact(report, secrets))
+            }
         }
     }
 
