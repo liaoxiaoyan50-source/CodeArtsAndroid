@@ -40,7 +40,8 @@ The transport-independent `OpenCodeV2RouteTranslator` and JUnit cases implement 
 - `POST /api/session/{sessionID}/prompt` -> V1 `POST /session/{sessionID}/prompt_async`; convert text-only V2 input into V1 `parts: [{ type: "text", text }]` and rename `id` to `messageID`. Attachments, agents, skills, metadata and delivery options are rejected until translated.
 - `POST /api/session/{sessionID}/interrupt` -> V1 `POST /session/{sessionID}/abort`; reject the V2-only `resume` query.
 - `POST /api/session/{sessionID}/permission/{requestID}/reply` -> V1 `POST /session/{sessionID}/permissions/{requestID}`; convert `decision` to `response`, and reject unsupported free-form reply messages.
-- V2 agent/provider read paths normalize `location[directory]` to V1 `directory`. Their response schemas are not yet converted, so these are not end-to-end supported UI capabilities.
+- V2 agent/provider list requests normalize `location[directory]` to V1 `directory`. Detail routes are rejected because V1.19.6 has no corresponding `/agent/{id}` or `/provider/{id}` GET endpoint. Their response schemas are not yet converted, so list requests are not end-to-end supported UI capabilities.
+- V2 session-list filters are restricted to `directory`, `limit`, `search` and `subpath` (renamed to V1 `path`). Unsupported V2 filters such as `archived`, `order`, `cursor`, `project` and `parentID` are rejected. V2 message history currently forwards only `limit`; opaque cursor/order/type filters are rejected because the V1 endpoint has no equivalent.
 - `GET /api/event` routes to V1 `GET /event`; the V1 endpoint cannot apply V2 `types` filters, so those requests are rejected.
 
 #### Implemented response-translation increment
@@ -52,13 +53,13 @@ The transport-independent `OpenCodeV2RouteTranslator` and JUnit cases implement 
 - Session fields are normalized: `directory` -> `location.directory`, `permission` -> `permissions`, and V1-only `slug/version` fields are omitted. Missing V1 `cost/tokens` are represented as zero because V2 marks them required.
 - V1 message-history envelopes (`{ info, parts }`) convert text-only user messages and assistant text/reasoning parts to V2 `Session.Message.Info` objects.
 - File attachments, assistant tool parts, malformed response objects and unsupported response paths fail with an adapter error instead of silently dropping message content.
-- Provider/Agent responses, server info, prompt enqueue responses, and other V2 response shapes remain unsupported.
+- Provider/Agent responses, server info, prompt enqueue responses, cursor-based message/session pagination, and other V2 response shapes remain unsupported. Non-empty V1 session revert diffs are rejected because V2 represents revert files structurally rather than as a single diff string.
 
 #### Implemented SSE event-translation increment
 
 `OpenCodeV2SseTranslator` converts complete V1 SSE frames from `{ id, type, properties }` into V2 `{ id, created, type, data }` envelopes for an explicit allowlist of known ephemeral event types. The V1 stream does not include an event creation timestamp, so `created` is the adapter's receive time.
 
-The legacy event endpoint strips the durable sequence fields needed by V2 durable events (aggregate ID, sequence and version). The translator therefore rejects durable and unknown event types rather than fabricating those fields. It also maps the legacy `server.instance.disposed` name to V2 `global.disposed`, ignores SSE heartbeats, and does not support V2 event-type filters on the V1 stream.
+The legacy event endpoint strips the durable sequence fields needed by V2 durable events (aggregate ID, sequence and version). The translator therefore rejects durable and unknown event types rather than fabricating those fields. It also maps the legacy `server.instance.disposed` name to V2 `global.disposed`, converts the legacy JSON `server.heartbeat` event to a V2 SSE heartbeat comment, ignores existing SSE comment heartbeats, and does not support V2 event-type filters on the V1 stream.
 
 **This is still not a live/usable V2 adapter.** The code consists of transport-independent request, response and complete-frame translators with deterministic unit tests. It does not yet include the loopback HTTP server, request/response dispatch wiring, streaming chunk buffer/backpressure, Basic Auth injection, WebView origin switch, or V2 frontend asset packaging. Keep the existing CLI Web UI unchanged until those parts and on-device checks pass.
 
