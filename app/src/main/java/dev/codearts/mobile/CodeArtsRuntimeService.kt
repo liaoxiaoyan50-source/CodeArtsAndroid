@@ -247,9 +247,9 @@ class CodeArtsRuntimeService : Service() {
                             Toast.LENGTH_LONG,
                         ).show()
                     }
-                    formatted + "Export: $destination\\n"
+                    formatted + buildString { appendLine("Export: $destination") }
                 } else {
-                    formatted + "Export unavailable; see app runtime log.\\n"
+                    formatted + buildString { appendLine("Export unavailable; see app runtime log.") }
                 }
             },
             onFailure = { error ->
