@@ -96,6 +96,17 @@ internal object CodeArtsWebUiContractInspector {
         return CodeArtsWebUiInventory(scripts, apiPaths, protocol)
     }
 
+    fun formatReport(inventory: CodeArtsWebUiInventory): String = buildString {
+        appendLine("Original CodeArts Web UI API inventory")
+        appendLine("Observed protocol hints in root-declared JavaScript: ${inventory.protocol}")
+        appendLine("JavaScript entry points: ${inventory.scriptPaths.size}")
+        inventory.scriptPaths.forEach { appendLine("JS: $it") }
+        appendLine("Recognized API route literals: ${inventory.apiPaths.size}")
+        inventory.apiPaths.forEach { appendLine("API: $it") }
+        appendLine("Note: dynamically imported JavaScript chunks may not be included.")
+        appendLine("Source code, response bodies and credentials are not retained.")
+    }
+
     /**
      * Fetch the exact page and its declared JS entry points from the fixed
      * loopback CodeArts origin. Redirects are disabled so Basic Auth cannot be
