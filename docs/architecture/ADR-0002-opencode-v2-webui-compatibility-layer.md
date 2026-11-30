@@ -31,18 +31,36 @@ Keep WebUI and CodeArts CLI ports separate. Do not expose the adapter or CodeArt
 
 #### Implemented request-translation increment
 
-The fixed V2.4.2 contract was checked against the pinned upstream OpenAPI document at `fc31a485317970bcf6be7b431a9830aaef875731`. This matters: the pinned API uses `GET /api/info`, not `/api/health`; prompt bodies use `text`, not V1 `parts`; interruption is `/interrupt`; and permission replies use `/permission/{requestID}/reply`.
+The fixed V2.4.2 contract was checked against the pinned upstream OpenAPI document at `fc31a485317970bcf6be7b431a9830aaef875731`. The pinned API uses `GET /api/info`, not `/api/health`; prompt bodies use `text`, not V1 `parts`; interruption is `/interrupt`; and permission replies use `/permission/{requestID}/reply`.
 
 The transport-independent `OpenCodeV2RouteTranslator` and JUnit cases implement these request-side transformations:
 
-- `GET /api/session` -> V1 `GET /session`, preserving supported list query values.
-- `POST /api/session` -> V1 `POST /session?directory=...`; move `location.directory` from the V2 JSON body into the V1 query. Reject client-generated IDs and unknown create fields that do not have an explicit mapping.
-- `POST /api/session/{sessionID}/prompt` -> V1 `POST /session/{sessionID}/prompt_async`; convert text-only V2 input into V1 `parts: [{ type: "text", text }]` and rename `id` to `messageID`. Attachments, agents, skills, metadata and delivery options are explicitly rejected until translated.
-- `POST /api/session/{sessionID}/interrupt` -> V1 `POST /session/{sessionID}/abort`; reject the V2-only `resume` query until its semantics are mapped.
-- `POST /api/session/{sessionID}/permission/{requestID}/reply` -> V1 `POST /session/{sessionID}/permissions/{requestID}`; convert `decision` to `response`, with unsupported free-form reply messages rejected.
-- V2 agent/provider list and detail paths map to the corresponding V1 paths; `location[directory]` is normalized to `directory`, with conflicting values rejected.
+- `GET /api/session` -> V1 `GET /session`, preserving the currently supported list query values.
+- `POST /api/session` -> V1 `POST /session?directory=...`; move `location.directory` from the V2 JSON body into the V1 query. Child sessions inherit their parent location. Client-supplied IDs and unmapped create fields are rejected.
+- `POST /api/session/{sessionID}/prompt` -> V1 `POST /session/{sessionID}/prompt_async`; convert text-only V2 input into V1 `parts: [{ type: "text", text }]` and rename `id` to `messageID`. Attachments, agents, skills, metadata and delivery options are rejected until translated.
+- `POST /api/session/{sessionID}/interrupt` -> V1 `POST /session/{sessionID}/abort`; reject the V2-only `resume` query.
+- `POST /api/session/{sessionID}/permission/{requestID}/reply` -> V1 `POST /session/{sessionID}/permissions/{requestID}`; convert `decision` to `response`, and reject unsupported free-form reply messages.
+- V2 agent/provider read paths normalize `location[directory]` to V1 `directory`. Their response schemas are not yet converted, so these are not end-to-end supported UI capabilities.
+- `GET /api/event` routes to V1 `GET /event`; the V1 endpoint cannot apply V2 `types` filters, so those requests are rejected.
 
-This is deliberately a request translator, **not yet a live/usable V2 adapter**. V2 response envelopes and shapes differ from CodeArts V1 (for example session lists and provider/agent responses), so the HTTP bridge must add explicit response conversion before any forwarded response is sent to WebView. `GET /api/info` and `GET /api/event` remain 501 until server-info synthesis and V1-SSE-to-V2 event translation are implemented. The Android loopback HTTP server, credential injection, and WebView origin switch are not part of this increment.
+#### Implemented response-translation increment
+
+`OpenCodeV2ResponseTranslator` and JUnit fixtures now cover the V1 session/message response shapes:
+
+- V1 session detail/create objects become the V2 `{ data: Session.Info }` envelope.
+- V1 session-list arrays become V2 `{ data, cursor }`. Because the V1 endpoint uses offset/limit rather than V2 opaque cursors, both cursor values are currently null; cursor-based pagination is not implemented.
+- Session fields are normalized: `directory` -> `location.directory`, `permission` -> `permissions`, and V1-only `slug/version` fields are omitted. Missing V1 `cost/tokens` are represented as zero because V2 marks them required.
+- V1 message-history envelopes (`{ info, parts }`) convert text-only user messages and assistant text/reasoning parts to V2 `Session.Message.Info` objects.
+- File attachments, assistant tool parts, malformed response objects and unsupported response paths fail with an adapter error instead of silently dropping message content.
+- Provider/Agent responses, server info, prompt enqueue responses, and other V2 response shapes remain unsupported.
+
+#### Implemented SSE event-translation increment
+
+`OpenCodeV2SseTranslator` converts complete V1 SSE frames from `{ id, type, properties }` into V2 `{ id, created, type, data }` envelopes for an explicit allowlist of known ephemeral event types. The V1 stream does not include an event creation timestamp, so `created` is the adapter's receive time.
+
+The legacy event endpoint strips the durable sequence fields needed by V2 durable events (aggregate ID, sequence and version). The translator therefore rejects durable and unknown event types rather than fabricating those fields. It also maps the legacy `server.instance.disposed` name to V2 `global.disposed`, ignores SSE heartbeats, and does not support V2 event-type filters on the V1 stream.
+
+**This is still not a live/usable V2 adapter.** The code consists of transport-independent request, response and complete-frame translators with deterministic unit tests. It does not yet include the loopback HTTP server, request/response dispatch wiring, streaming chunk buffer/backpressure, Basic Auth injection, WebView origin switch, or V2 frontend asset packaging. Keep the existing CLI Web UI unchanged until those parts and on-device checks pass.
 
 ### Stage 2: Interactive capabilities
 
