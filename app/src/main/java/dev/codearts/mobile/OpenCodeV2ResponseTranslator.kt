@@ -23,6 +23,10 @@ internal object OpenCodeV2ResponseTranslator {
     ): OpenCodeV2ResponseTranslation {
         val verb = method.trim().uppercase()
         return when {
+            path.matches(Regex("^/api/session/[^/]+/message$")) && verb == "GET" ->
+                translateMessageList(body)
+            path.matches(Regex("^/api/session/[^/]+/message/[^/]+$")) && verb == "GET" ->
+                translateMessageDetail(body)
             path == "/api/session" && verb == "GET" -> translateSessionList(body)
             path == "/api/session" && verb == "POST" -> translateSessionDetail(body)
             path.matches(Regex("^/api/session/[^/]+$")) && verb == "GET" ->
@@ -63,6 +67,131 @@ internal object OpenCodeV2ResponseTranslator {
         return OpenCodeV2ResponseTranslation.Json(
             JSONObject().put("data", converted).toString(),
         )
+    }
+
+    private fun translateMessageList(body: String): OpenCodeV2ResponseTranslation {
+        val messages = runCatching { JSONArray(body) }.getOrElse {
+            return rejected(502, "CodeArts V1 message list response is not a JSON array")
+        }
+        val data = JSONArray()
+        for (index in 0 until messages.length()) {
+            val message = messages.optJSONObject(index)
+                ?: return rejected(502, "CodeArts V1 message list contains a non-object item at index $index")
+            val converted = toV2Message(message)
+                ?: return rejected(502, "CodeArts V1 message at index $index uses unsupported content")
+            data.put(converted)
+        }
+        val cursor = JSONObject()
+            .put("previous", JSONObject.NULL)
+            .put("next", JSONObject.NULL)
+        return OpenCodeV2ResponseTranslation.Json(
+            JSONObject().put("data", data).put("cursor", cursor).toString(),
+        )
+    }
+
+    private fun translateMessageDetail(body: String): OpenCodeV2ResponseTranslation {
+        val message = runCatching { JSONObject(body) }.getOrElse {
+            return rejected(502, "CodeArts V1 message response is not a JSON object")
+        }
+        val converted = toV2Message(message)
+            ?: return rejected(502, "CodeArts V1 message uses unsupported content")
+        return OpenCodeV2ResponseTranslation.Json(JSONObject().put("data", converted).toString())
+    }
+
+    /**
+     * CodeArts V1 returns { info, parts }. OpenCode V2 expects a discriminated
+     * message object. Only text-only user messages and assistant text/reasoning
+     * are losslessly represented by this first increment.
+     */
+    private fun toV2Message(v1: JSONObject): JSONObject? {
+        val info = v1.optJSONObject("info") ?: return null
+        val parts = v1.optJSONArray("parts") ?: return null
+        val id = info.stringOrNull("id") ?: return null
+        val created = info.optJSONObject("time")?.numberOrNull("created") ?: return null
+        val time = JSONObject().put("created", created)
+        info.optJSONObject("time")?.numberOrNull("completed")?.let { time.put("completed", it) }
+        val role = info.stringOrNull("role") ?: return null
+
+        return when (role) {
+            "user" -> {
+                val text = StringBuilder()
+                for (index in 0 until parts.length()) {
+                    val part = parts.optJSONObject(index) ?: return null
+                    if (part.optBoolean("ignored", false)) continue
+                    if (part.stringOrNull("type") != "text") return null
+                    text.append(part.stringOrNull("text") ?: return null)
+                }
+                JSONObject()
+                    .put("id", id)
+                    .put("time", time)
+                    .put("type", "user")
+                    .put("text", text.toString())
+                    .apply {
+                        info.optJSONObject("metadata")?.let { put("metadata", JSONObject(it.toString())) }
+                    }
+            }
+
+            "assistant" -> {
+                if (info.has("error") && !info.isNull("error")) return null
+                val agent = info.stringOrNull("agent") ?: return null
+                val model = toV2MessageModel(info) ?: return null
+                val content = JSONArray()
+                for (index in 0 until parts.length()) {
+                    val part = parts.optJSONObject(index) ?: return null
+                    when (part.stringOrNull("type")) {
+                        "text" -> content.put(
+                            JSONObject()
+                                .put("type", "text")
+                                .put("text", part.stringOrNull("text") ?: return null),
+                        )
+                        "reasoning" -> {
+                            val reasoning = JSONObject()
+                                .put("type", "reasoning")
+                                .put("text", part.stringOrNull("text") ?: return null)
+                            val partTime = part.optJSONObject("time")
+                            val start = partTime?.numberOrNull("start")
+                            val end = partTime?.numberOrNull("end")
+                            if (start != null) {
+                                val reasoningTime = JSONObject().put("created", start)
+                                end?.let { reasoningTime.put("completed", it) }
+                                reasoning.put("time", reasoningTime)
+                            }
+                            content.put(reasoning)
+                        }
+                        else -> return null
+                    }
+                }
+                val result = JSONObject()
+                    .put("id", id)
+                    .put("time", time)
+                    .put("type", "assistant")
+                    .put("agent", agent)
+                    .put("model", model)
+                    .put("content", content)
+                info.numberOrNull("cost")?.let { result.put("cost", it) }
+                info.optJSONObject("tokens")?.let { tokens ->
+                    toV2Tokens(tokens)?.let { result.put("tokens", it) } ?: return null
+                }
+                info.stringOrNull("finish")
+                    ?.takeIf { it in setOf("stop", "length", "tool-calls", "content-filter", "error", "unknown") }
+                    ?.let { result.put("finish", it) }
+                info.optJSONObject("metadata")?.let { result.put("metadata", JSONObject(it.toString())) }
+                result
+            }
+
+            else -> null
+        }
+    }
+
+    private fun toV2MessageModel(info: JSONObject): JSONObject? {
+        val model = info.optJSONObject("model")
+        val id = model?.stringOrNull("id") ?: info.stringOrNull("modelID") ?: return null
+        val providerID = model?.stringOrNull("providerID") ?: info.stringOrNull("providerID") ?: return null
+        val variant = model?.stringOrNull("variant") ?: info.stringOrNull("variant")
+        return JSONObject()
+            .put("id", id)
+            .put("providerID", providerID)
+            .apply { variant?.let { put("variant", it) } }
     }
 
     private fun toV2Session(v1: JSONObject): JSONObject? {
