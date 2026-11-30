@@ -13,13 +13,13 @@ class OpenCodeV2RouteTranslatorTest {
             OpenCodeV2Request(
                 method = "GET",
                 path = "/api/session",
-                query = mapOf("directory" to "/workspace", "limit" to "20", "archived" to "false"),
+                query = mapOf("directory" to "/workspace", "limit" to "20", "search" to "demo", "subpath" to "modules/app"),
             ),
         )
 
         val forwarded = (result as OpenCodeV2Translation.Forward).request
         assertEquals("/session", forwarded.path)
-        assertEquals(mapOf("directory" to "/workspace", "limit" to "20", "archived" to "false"), forwarded.query)
+        assertEquals(mapOf("directory" to "/workspace", "limit" to "20", "search" to "demo", "path" to "modules/app"), forwarded.query)
     }
 
     @Test
@@ -68,6 +68,34 @@ class OpenCodeV2RouteTranslatorTest {
         )
 
         assertTrue(result is OpenCodeV2Translation.Rejected)
+    }
+
+
+    @Test
+    fun `rejects V2 session list filters without V1 equivalents`() {
+        val result = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "GET",
+                path = "/api/session",
+                query = mapOf("directory" to "/workspace", "archived" to "false"),
+            ),
+        )
+
+        assertTrue(result is OpenCodeV2Translation.Rejected)
+        assertEquals(501, (result as OpenCodeV2Translation.Rejected).statusCode)
+    }
+
+    @Test
+    fun `rejects V1 non-existent agent and provider detail routes`() {
+        val agent = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(method = "GET", path = "/api/agent/build"),
+        )
+        val provider = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(method = "GET", path = "/api/provider/openai"),
+        )
+
+        assertTrue(agent is OpenCodeV2Translation.Rejected)
+        assertTrue(provider is OpenCodeV2Translation.Rejected)
     }
 
     @Test
