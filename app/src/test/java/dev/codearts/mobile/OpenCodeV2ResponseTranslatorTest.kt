@@ -129,6 +129,30 @@ class OpenCodeV2ResponseTranslatorTest {
         assertEquals(502, (result as OpenCodeV2ResponseTranslation.Rejected).statusCode)
     }
 
+
+    @Test
+    fun `rejects V1 revert diff that has no equivalent V2 file representation`() {
+        val v1 = """
+            {
+              "id":"ses_123",
+              "projectID":"prj_123",
+              "directory":"/workspace",
+              "title":"Reverted session",
+              "time":{"created":100,"updated":200},
+              "revert":{"messageID":"msg_1","snapshot":"snap_1","diff":"--- a/file\\n+++ b/file"}
+            }
+        """.trimIndent()
+
+        val result = OpenCodeV2ResponseTranslator.translate(
+            method = "GET",
+            path = "/api/session/ses_123",
+            body = v1,
+        )
+
+        assertTrue(result is OpenCodeV2ResponseTranslation.Rejected)
+        assertEquals(502, (result as OpenCodeV2ResponseTranslation.Rejected).statusCode)
+    }
+
     @Test
     fun `rejects malformed upstream response instead of fabricating a session`() {
         val result = OpenCodeV2ResponseTranslator.translate(
