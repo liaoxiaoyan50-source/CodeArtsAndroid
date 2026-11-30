@@ -8,19 +8,7 @@ import org.junit.Test
 
 class OpenCodeV2RouteTranslatorTest {
     @Test
-    fun `maps health route to CodeArts global health`() {
-        val result = OpenCodeV2RouteTranslator.translate(
-            OpenCodeV2Request(method = "GET", path = "/api/health"),
-        )
-
-        assertEquals(
-            CodeArtsV1Request(method = "GET", path = "/global/health"),
-            (result as OpenCodeV2Translation.Forward).request,
-        )
-    }
-
-    @Test
-    fun `preserves session list filters`() {
+    fun `preserves V2 session list filters for V1 session list`() {
         val result = OpenCodeV2RouteTranslator.translate(
             OpenCodeV2Request(
                 method = "GET",
@@ -52,12 +40,12 @@ class OpenCodeV2RouteTranslatorTest {
     }
 
     @Test
-    fun `rejects session creation without an absolute location`() {
+    fun `rejects session create fields not represented by V1 create contract`() {
         val result = OpenCodeV2RouteTranslator.translate(
             OpenCodeV2Request(
                 method = "POST",
                 path = "/api/session",
-                body = """{"location":{"directory":"relative/path"}}""",
+                body = """{"location":{"directory":"/workspace"},"agent":"build"}""",
             ),
         )
 
@@ -65,31 +53,63 @@ class OpenCodeV2RouteTranslatorTest {
     }
 
     @Test
-    fun `maps prompt to CodeArts asynchronous prompt endpoint`() {
-        val body = """{"parts":[{"type":"text","text":"Explain this project"}]}"""
+    fun `converts V2 text prompt into V1 text part and preserves message id`() {
         val result = OpenCodeV2RouteTranslator.translate(
             OpenCodeV2Request(
                 method = "POST",
                 path = "/api/session/ses_123/prompt",
-                body = body,
+                body = """{"id":"msg_123","text":"Explain this project"}""",
             ),
         )
 
         val forwarded = (result as OpenCodeV2Translation.Forward).request
         assertEquals("/session/ses_123/prompt_async", forwarded.path)
-        assertEquals(body, forwarded.body)
+        val forwardedBody = JSONObject(forwarded.body!!)
+        assertEquals("msg_123", forwardedBody.getString("messageID"))
+        val parts = forwardedBody.getJSONArray("parts")
+        assertEquals(1, parts.length())
+        assertEquals("text", parts.getJSONObject(0).getString("type"))
+        assertEquals("Explain this project", parts.getJSONObject(0).getString("text"))
     }
 
     @Test
-    fun `maps session status before matching session id routes`() {
+    fun `rejects prompt attachments until file URI conversion exists`() {
         val result = OpenCodeV2RouteTranslator.translate(
-            OpenCodeV2Request(method = "GET", path = "/api/session/status"),
+            OpenCodeV2Request(
+                method = "POST",
+                path = "/api/session/ses_123/prompt",
+                body = """{"text":"Inspect this","files":[{"uri":"file:///workspace/a.txt"}]}""",
+            ),
+        )
+
+        assertTrue(result is OpenCodeV2Translation.Rejected)
+    }
+
+    @Test
+    fun `maps V2 interrupt to V1 abort`() {
+        val result = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(method = "POST", path = "/api/session/ses_123/interrupt"),
         )
 
         assertEquals(
-            "/session/status",
+            "/session/ses_123/abort",
             (result as OpenCodeV2Translation.Forward).request.path,
         )
+    }
+
+    @Test
+    fun `converts permission decision field to V1 response field`() {
+        val result = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "POST",
+                path = "/api/session/ses_123/permission/perm_123/reply",
+                body = """{"decision":"always"}""",
+            ),
+        )
+
+        val forwarded = (result as OpenCodeV2Translation.Forward).request
+        assertEquals("/session/ses_123/permissions/perm_123", forwarded.path)
+        assertEquals("always", JSONObject(forwarded.body!!).getString("response"))
     }
 
     @Test
@@ -116,17 +136,22 @@ class OpenCodeV2RouteTranslatorTest {
     }
 
     @Test
-    fun `refuses V2 event stream until event schemas are translated`() {
-        val result = OpenCodeV2RouteTranslator.translate(
+    fun `refuses V2 info and event routes until their response contracts are adapted`() {
+        val info = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(method = "GET", path = "/api/info"),
+        )
+        val event = OpenCodeV2RouteTranslator.translate(
             OpenCodeV2Request(method = "GET", path = "/api/event"),
         )
 
-        assertTrue(result is OpenCodeV2Translation.Rejected)
-        assertEquals(501, (result as OpenCodeV2Translation.Rejected).statusCode)
+        assertTrue(info is OpenCodeV2Translation.Rejected)
+        assertTrue(event is OpenCodeV2Translation.Rejected)
+        assertEquals(501, (info as OpenCodeV2Translation.Rejected).statusCode)
+        assertEquals(501, (event as OpenCodeV2Translation.Rejected).statusCode)
     }
 
     @Test
-    fun `rejects unknown routes and unsupported methods`() {
+    fun `rejects unknown V2 routes and unsupported methods`() {
         val unknown = OpenCodeV2RouteTranslator.translate(
             OpenCodeV2Request(method = "GET", path = "/api/not-a-real-route"),
         )
