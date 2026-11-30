@@ -29,29 +29,20 @@ Keep WebUI and CodeArts CLI ports separate. Do not expose the adapter or CodeArt
 
 ### Stage 1: Core UI (required for first V2 preview)
 
-### Implemented first increment
+#### Implemented request-translation increment
 
-The transport-independent `OpenCodeV2RouteTranslator` and JUnit tests now define an explicit initial route allowlist:
+The fixed V2.4.2 contract was checked against the pinned upstream OpenAPI document at `fc31a485317970bcf6be7b431a9830aaef875731`. This matters: the pinned API uses `GET /api/info`, not `/api/health`; prompt bodies use `text`, not V1 `parts`; interruption is `/interrupt`; and permission replies use `/permission/{requestID}/reply`.
 
-- `GET /api/health` -> `GET /global/health`.
-- Session list/create/status, get/update/delete, message history/detail, prompt, abort, fork, diff, children, todo, command, and permission reply routes.
-- `POST /api/session/{id}/prompt` -> CodeArts V1 `POST /session/{id}/prompt_async`; prompt input must contain a `parts` array.
-- Agent/provider read routes, with V2 `location[directory]` normalized to V1 `directory`.
-- File list/content/status and file/symbol search routes.
+The transport-independent `OpenCodeV2RouteTranslator` and JUnit cases implement these request-side transformations:
 
-Session creation converts `location.directory` from the V2 JSON body to the V1 `directory` query parameter. The translator rejects malformed or relative workspace paths, conflicting directory values, unsupported location fields, and unlisted routes.
+- `GET /api/session` -> V1 `GET /session`, preserving supported list query values.
+- `POST /api/session` -> V1 `POST /session?directory=...`; move `location.directory` from the V2 JSON body into the V1 query. Reject client-generated IDs and unknown create fields that do not have an explicit mapping.
+- `POST /api/session/{sessionID}/prompt` -> V1 `POST /session/{sessionID}/prompt_async`; convert text-only V2 input into V1 `parts: [{ type: "text", text }]` and rename `id` to `messageID`. Attachments, agents, skills, metadata and delivery options are explicitly rejected until translated.
+- `POST /api/session/{sessionID}/interrupt` -> V1 `POST /session/{sessionID}/abort`; reject the V2-only `resume` query until its semantics are mapped.
+- `POST /api/session/{sessionID}/permission/{requestID}/reply` -> V1 `POST /session/{sessionID}/permissions/{requestID}`; convert `decision` to `response`, with unsupported free-form reply messages rejected.
+- V2 agent/provider list and detail paths map to the corresponding V1 paths; `location[directory]` is normalized to `directory`, with conflicting values rejected.
 
-`GET /api/event` is intentionally rejected with 501 in this increment: V2 event envelopes are not V1 SSE events and must not be passed through unchanged. Response envelope/session-shape translation and live HTTP server wiring remain follow-up work; this is a tested route-translation core, not yet an operational V2 WebUI adapter.
-
-- Server info/health and configuration discovery
-- Provider/model listing and selection
-- Projects, agents, session list/create/update/delete
-- Session message history and prompt streaming
-- Abort/interrupt and session status
-- Permission request/list/reply
-- File list/read/status and search
-- VCS status/diff
-- Event/SSE translation and reconnect behavior
+This is deliberately a request translator, **not yet a live/usable V2 adapter**. V2 response envelopes and shapes differ from CodeArts V1 (for example session lists and provider/agent responses), so the HTTP bridge must add explicit response conversion before any forwarded response is sent to WebView. `GET /api/info` and `GET /api/event` remain 501 until server-info synthesis and V1-SSE-to-V2 event translation are implemented. The Android loopback HTTP server, credential injection, and WebView origin switch are not part of this increment.
 
 ### Stage 2: Interactive capabilities
 
