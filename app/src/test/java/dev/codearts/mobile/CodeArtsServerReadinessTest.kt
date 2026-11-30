@@ -11,6 +11,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodeArtsServerReadinessTest {
+    @Test fun tcpPreflightDetectsListeningLoopbackPortWithoutHttpHandshake() {
+        withServer(requireAuthentication = true) { url, port ->
+            assertTrue(CodeArtsServerReadiness.isPortListening(url, expectedPort = port))
+            assertFalse(CodeArtsServerReadiness.isPortListening(url, expectedPort = if (port == 65535) port - 1 else port + 1))
+        }
+    }
+
+    @Test fun tcpPreflightRejectsNonLoopbackAndNonHttpUrls() {
+        assertFalse(CodeArtsServerReadiness.isPortListening("https://example.com:4097/", expectedPort = 4097))
+        assertFalse(CodeArtsServerReadiness.isPortListening("http://192.168.1.2:4097/", expectedPort = 4097))
+    }
+
     @Test fun acceptsOnlyTheLoopbackServerThatChallengesAndAcceptsTheAppCredentials() {
         withServer(requireAuthentication = true) { url, port ->
             assertTrue(
