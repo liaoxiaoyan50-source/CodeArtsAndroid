@@ -24,7 +24,7 @@ class OpenCodeV2RouteTranslatorTest {
 
     @Test
     fun `moves session create location directory into V1 query`() {
-        val body = """{"location":{"directory":"/workspace"},"title":"Demo","parentID":"ses_parent"}"""
+        val body = """{"location":{"directory":"/workspace"},"title":"Demo"}"""
         val result = OpenCodeV2RouteTranslator.translate(
             OpenCodeV2Request(method = "POST", path = "/api/session", body = body),
         )
@@ -36,6 +36,24 @@ class OpenCodeV2RouteTranslatorTest {
         val forwardedBody = JSONObject(forwarded.body!!)
         assertFalse(forwardedBody.has("location"))
         assertEquals("Demo", forwardedBody.getString("title"))
+        assertFalse(forwardedBody.has("parentID"))
+    }
+
+
+    @Test
+    fun `ignores child session location because V2 inherits parent location`() {
+        val result = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "POST",
+                path = "/api/session",
+                body = """{"location":{"directory":"/ignored"},"title":"Child","parentID":"ses_parent"}""",
+            ),
+        )
+
+        val forwarded = (result as OpenCodeV2Translation.Forward).request
+        assertTrue(forwarded.query.isEmpty())
+        val forwardedBody = JSONObject(forwarded.body!!)
+        assertFalse(forwardedBody.has("location"))
         assertEquals("ses_parent", forwardedBody.getString("parentID"))
     }
 
