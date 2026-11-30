@@ -173,12 +173,18 @@ internal object OpenCodeV2RouteTranslator {
             return rejected(400, "Session creation body must be valid JSON")
         }
 
-        val allowedFields = setOf("id", "parentID", "title", "location")
+        val allowedFields = setOf("id", "parentID", "title", "agent", "model", "location", "metadata", "permissions")
         if (body.keys().asSequence().any { it !in allowedFields }) {
-            return rejected(501, "Session create fields other than location, parentID and title are not translated yet")
+            return rejected(501, "Session create contains fields without a verified V1 equivalent")
         }
         if (body.has("id")) {
             return rejected(501, "Client-supplied V2 session IDs are not supported by the V1 create mapping")
+        }
+        if (body.has("permissions") && !body.isNull("permissions")) {
+            val permissions = toV1PermissionRules(body.optJSONArray("permissions"))
+                ?: return rejected(400, "V2 session permissions must contain valid action/resource/effect rules")
+            body.remove("permissions")
+            body.put("permission", permissions)
         }
 
         val query = request.query.toMutableMap()
@@ -212,6 +218,26 @@ internal object OpenCodeV2RouteTranslator {
         }
 
         return forward("POST", "/session", query, body.toString())
+    }
+
+    private fun toV1PermissionRules(rules: JSONArray?): JSONArray? {
+        if (rules == null) return null
+        val result = JSONArray()
+        for (index in 0 until rules.length()) {
+            val rule = rules.optJSONObject(index) ?: return null
+            if (rule.keys().asSequence().any { it !in setOf("action", "resource", "effect") }) return null
+            val permission = rule.optString("action").takeIf(String::isNotBlank) ?: return null
+            val pattern = rule.optString("resource").takeIf(String::isNotBlank) ?: return null
+            val effect = rule.optString("effect")
+            if (effect !in setOf("allow", "deny", "ask")) return null
+            result.put(
+                JSONObject()
+                    .put("permission", permission)
+                    .put("pattern", pattern)
+                    .put("action", effect),
+            )
+        }
+        return result
     }
 
     private fun translatePrompt(
