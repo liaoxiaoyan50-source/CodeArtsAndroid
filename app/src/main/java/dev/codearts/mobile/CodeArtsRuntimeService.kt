@@ -229,23 +229,34 @@ class CodeArtsRuntimeService : Service() {
         password: String,
         secrets: List<String>,
     ) {
-        val report = runCatching {
+        val result = runCatching {
             CodeArtsWebUiContractInspector.inspect(username, password)
-        }.fold(
+        }
+        val report = result.fold(
             onSuccess = { inventory ->
-                buildString {
-                    appendLine("=== Original CodeArts Web UI API inventory ===")
-                    appendLine("Detected browser API protocol: ${inventory.protocol}")
-                    appendLine("JavaScript entry points: ${inventory.scriptPaths.size}")
-                    inventory.scriptPaths.forEach { appendLine("Web UI JS: $it") }
-                    appendLine("Recognized API routes: ${inventory.apiPaths.size}")
-                    inventory.apiPaths.forEach { appendLine("Web UI API: $it") }
-                    appendLine("Source code and credentials were not retained.")
+                val formatted = CodeArtsWebUiContractInspector.formatReport(inventory)
+                val safeReport = CredentialLogRedactor.redact(formatted, secrets)
+                val destination = runCatching {
+                    CodeArtsWebUiInventoryExporter.exportToDownloads(this, safeReport)
+                }.getOrNull()
+                if (destination != null) {
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(
+                            applicationContext,
+                            "原 Web UI API 路由盘点已导出：$destination",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    formatted + "Export: $destination\\n"
+                } else {
+                    formatted + "Export unavailable; see app runtime log.\\n"
                 }
             },
             onFailure = { error ->
-                "=== Original CodeArts Web UI API inventory ===\\n" +
-                    "Inspection unavailable: ${error.javaClass.simpleName}: ${error.message}\\n"
+                buildString {
+                    appendLine("Original CodeArts Web UI API inventory")
+                    appendLine("Inspection unavailable: ${error.javaClass.simpleName}: ${error.message}")
+                }
             },
         )
         runCatching {
