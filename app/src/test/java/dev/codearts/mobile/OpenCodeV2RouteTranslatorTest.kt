@@ -98,6 +98,43 @@ class OpenCodeV2RouteTranslatorTest {
         assertTrue(provider is OpenCodeV2Translation.Rejected)
     }
 
+
+    @Test
+    fun `forwards only V2 message pagination limit to V1`() {
+        val result = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "GET",
+                path = "/api/session/ses_123/message",
+                query = mapOf("limit" to "50"),
+            ),
+        )
+
+        val forwarded = (result as OpenCodeV2Translation.Forward).request
+        assertEquals("/session/ses_123/message", forwarded.path)
+        assertEquals(mapOf("limit" to "50"), forwarded.query)
+    }
+
+    @Test
+    fun `rejects V2 message cursor order and type filters without V1 equivalents`() {
+        val cursor = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "GET",
+                path = "/api/session/ses_123/message",
+                query = mapOf("cursor" to "opaque-v2-cursor"),
+            ),
+        )
+        val order = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "GET",
+                path = "/api/session/ses_123/message",
+                query = mapOf("order" to "asc"),
+            ),
+        )
+
+        assertTrue(cursor is OpenCodeV2Translation.Rejected)
+        assertTrue(order is OpenCodeV2Translation.Rejected)
+    }
+
     @Test
     fun `converts V2 text prompt into V1 text part and preserves message id`() {
         val result = OpenCodeV2RouteTranslator.translate(
