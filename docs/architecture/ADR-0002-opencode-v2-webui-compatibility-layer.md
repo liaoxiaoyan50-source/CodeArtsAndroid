@@ -1,6 +1,6 @@
 # ADR-0002: Upgrade the embedded Web UI to OpenCode V2 while keeping CodeArts CLI
 
-- Status: Proposed
+- Status: In progress
 - Date: 2026-11-30
 - Target upstream UI release: OpenCode V2 v2.4.2 (tag `fc31a485317970bcf6be7b431a9830aaef875731`)
 
@@ -28,6 +28,20 @@ Keep WebUI and CodeArts CLI ports separate. Do not expose the adapter or CodeArt
 ## Adapter scope, staged
 
 ### Stage 1: Core UI (required for first V2 preview)
+
+### Implemented first increment
+
+The transport-independent `OpenCodeV2RouteTranslator` and JUnit tests now define an explicit initial route allowlist:
+
+- `GET /api/health` -> `GET /global/health`.
+- Session list/create/status, get/update/delete, message history/detail, prompt, abort, fork, diff, children, todo, command, and permission reply routes.
+- `POST /api/session/{id}/prompt` -> CodeArts V1 `POST /session/{id}/prompt_async`; prompt input must contain a `parts` array.
+- Agent/provider read routes, with V2 `location[directory]` normalized to V1 `directory`.
+- File list/content/status and file/symbol search routes.
+
+Session creation converts `location.directory` from the V2 JSON body to the V1 `directory` query parameter. The translator rejects malformed or relative workspace paths, conflicting directory values, unsupported location fields, and unlisted routes.
+
+`GET /api/event` is intentionally rejected with 501 in this increment: V2 event envelopes are not V1 SSE events and must not be passed through unchanged. Response envelope/session-shape translation and live HTTP server wiring remain follow-up work; this is a tested route-translation core, not yet an operational V2 WebUI adapter.
 
 - Server info/health and configuration discovery
 - Provider/model listing and selection
