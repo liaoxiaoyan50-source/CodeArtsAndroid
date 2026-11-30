@@ -32,14 +32,14 @@ internal object CodeArtsWebUiContractInspector {
     private const val CONNECT_TIMEOUT_MILLIS = 3_000
     private const val READ_TIMEOUT_MILLIS = 5_000
 
-    private val scriptTag = Regex("""<script\\b[^>]*>""", RegexOption.IGNORE_CASE)
-    private val linkTag = Regex("""<link\\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val scriptTag = Regex("""<script\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val linkTag = Regex("""<link\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val attribute = Regex(
-        """([a-zA-Z_:][a-zA-Z0-9_:.-]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))""",
+        """([a-zA-Z_:][a-zA-Z0-9_:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""",
     )
-    private val quotedString = Regex(
-        """"((?:\\\\.|[^"\\\\]){1,240})"|'((?:\\\\.|[^'\\\\]){1,240})'|\\x60([^\\x60]{1,240})\\x60""",
-    )
+    private val doubleQuotedString = Regex("\"([^\"]{1,240})\"")
+    private val singleQuotedString = Regex("'([^']{1,240})'")
+    private val templateLiteral = Regex("`([^`]{1,240})`")
 
     private val apiRoots = setOf(
         "session", "event", "agent", "provider", "permission", "command",
@@ -58,7 +58,7 @@ internal object CodeArtsWebUiContractInspector {
         }
         linkTag.findAll(html).forEach { match ->
             val attrs = parseAttributes(match.value)
-            val rel = attrs["rel"].orEmpty().lowercase().split(Regex("""\\s+"""))
+            val rel = attrs["rel"].orEmpty().lowercase().split(Regex("""\s+"""))
             val isScriptPreload = "modulepreload" in rel ||
                 ("preload" in rel && attrs["as"].equals("script", ignoreCase = true))
             if (isScriptPreload) {
@@ -77,9 +77,11 @@ internal object CodeArtsWebUiContractInspector {
         val routes = linkedSetOf<String>()
         scripts.forEach { scriptPath ->
             val source = javascriptSources[scriptPath] ?: return@forEach
-            quotedString.findAll(source).forEach { match ->
-                val value = match.groups.drop(1).firstNotNullOfOrNull { it?.value } ?: return@forEach
-                normalizeApiPath(value)?.let(routes::add)
+            listOf(doubleQuotedString, singleQuotedString, templateLiteral).forEach { pattern ->
+                pattern.findAll(source).forEach { match ->
+                    normalizeApiPath(match.groupValues[1])?.let(routes::add)
+                }
+            }
             }
         }
 
