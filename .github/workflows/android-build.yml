@@ -102,8 +102,9 @@ jobs:
           test "$APK_CERT" = "$KEYSTORE_CERT"
           test "$PACKAGE_ID" = "dev.codearts.mobile.stable"
 
-      - name: Upload PR Debug APK artifact
+      - name: Upload PR Debug APK artifact (best effort)
         if: github.event_name == 'pull_request' && success()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: CodeArtsAndroid-debug-pr-${{ github.run_number }}
