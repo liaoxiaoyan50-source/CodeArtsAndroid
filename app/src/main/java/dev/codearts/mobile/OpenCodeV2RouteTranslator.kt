@@ -54,7 +54,7 @@ internal object OpenCodeV2RouteTranslator {
 
         if (v2Path == "/session") {
             return when (method) {
-                "GET" -> forward(method, "/session", request.query, request.body)
+                "GET" -> translateSessionListRequest(request)
                 "POST" -> translateSessionCreate(request)
                 else -> rejected(405, "Method $method is not supported for /api/session")
             }
@@ -111,26 +111,44 @@ internal object OpenCodeV2RouteTranslator {
 
             "agent" -> {
                 if (method != "GET") return rejected(405, "Only GET is supported for V2 agent routes")
-                if (segments.size !in 1..2 || (segments.size == 2 && !isSafePathSegment(segments[1]))) {
-                    return rejected(400, "Invalid agent path")
+                if (segments.size != 1) {
+                    return rejected(501, "CodeArts V1 exposes only the agent list route")
                 }
                 val query = normalizeLocationQuery(request.query) ?: return conflictingDirectory()
-                val path = if (segments.size == 1) "/agent" else "/agent/" + segments[1]
-                return forward(method, path, query, request.body)
+                return forward(method, "/agent", query, request.body)
             }
 
             "provider" -> {
                 if (method != "GET") return rejected(405, "Only GET is supported for V2 provider routes")
-                if (segments.size !in 1..2 || (segments.size == 2 && !isSafePathSegment(segments[1]))) {
-                    return rejected(400, "Invalid provider path")
+                if (segments.size != 1) {
+                    return rejected(501, "CodeArts V1 exposes only the provider list route")
                 }
                 val query = normalizeLocationQuery(request.query) ?: return conflictingDirectory()
-                val path = if (segments.size == 1) "/provider" else "/provider/" + segments[1]
-                return forward(method, path, query, request.body)
+                return forward(method, "/provider", query, request.body)
             }
 
             else -> return rejected(501, "No verified V1 request/response mapping for $v2Path")
         }
+    }
+
+    private fun translateSessionListRequest(request: OpenCodeV2Request): OpenCodeV2Translation {
+        val allowed = setOf("directory", "limit", "search", "subpath")
+        if (request.query.keys.any { it !in allowed }) {
+            return rejected(501, "V2 session filters other than directory, limit, search and subpath have no V1 equivalent")
+        }
+        val directory = request.query["directory"]
+        if (directory != null && !directory.startsWith("/")) {
+            return rejected(400, "Session directory must be an absolute path")
+        }
+        val query = request.query.toMutableMap()
+        val subpath = query.remove("subpath")
+        if (subpath != null) {
+            if (subpath.startsWith("/") || subpath.split('/').any { it == ".." || it.isBlank() }) {
+                return rejected(400, "Session subpath must be a normalized relative path")
+            }
+            query["path"] = subpath
+        }
+        return forward("GET", "/session", query, request.body)
     }
 
     private fun translateSessionCreate(request: OpenCodeV2Request): OpenCodeV2Translation {
