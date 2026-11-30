@@ -67,7 +67,7 @@ class OpenCodeV2SseTranslatorTest {
             receivedAtMillis = 600L,
         )
 
-        assertEquals(": heartbeat\\n\\n", (result as OpenCodeV2SseTranslation.Frame).value)
+        assertEquals(": heartbeat\n\n", (result as OpenCodeV2SseTranslation.Frame).value)
     }
 
     @Test
