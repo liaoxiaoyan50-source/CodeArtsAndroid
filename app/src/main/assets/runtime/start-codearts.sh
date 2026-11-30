@@ -71,9 +71,9 @@ CLI_BIN="$HOME/.codeartsdoer/installers/codearts"
 echo "[CodeArts preflight] starting the official local Web management service at http://127.0.0.1:4097/"
 echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
 
-# Export the exact OpenAPI contract from the installed CLI asynchronously. This
-# is the source of truth for a local CodeArts front end; do not infer endpoints
-# from the bundled OpenCode-derived Web UI. The export never blocks serve startup.
+# Export the exact OpenAPI contract only AFTER the Web server is ready. Running
+# `codearts generate` alongside `serve` on cold start competes for PRoot/CPU
+# and can noticeably delay the first page. Keep this background-only and cached.
 (
   set +e
   API_DOC="$KERNEL_DATA_DIR/codearts-openapi.raw"
@@ -84,6 +84,22 @@ echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
   API_DOC_CURRENT_VERSION_TMP="$API_DOC_CURRENT_VERSION_FILE.tmp"
   API_DOC_ERROR="$KERNEL_DATA_DIR/codearts-generate.stderr"
   mkdir -p "$KERNEL_DATA_DIR"
+
+  echo "[CodeArts API contract] Waiting for the Web server before background export…"
+  ready=0
+  for attempt in $(seq 1 45); do
+    if curl --silent --show-error --max-time 1 --output /dev/null \
+      --user "$CODEARTS_SERVER_USERNAME:$CODEARTS_SERVER_PASSWORD" \
+      --write-out '%{http_code}' http://127.0.0.1:4097/ 2>/dev/null | grep -Eq '^(200|30[0-9])$'; then
+      ready=1
+      break
+    fi
+    sleep 1
+  done
+  if [ "$ready" -ne 1 ]; then
+    echo "[CodeArts API contract] Service readiness timed out; defer export until next startup."
+    exit 0
+  fi
 
   CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | tail -n 1 | tr -d '\\r' || true)"
   if [ -n "$CLI_VERSION" ]; then
@@ -101,7 +117,7 @@ echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
     echo "[CodeArts API contract] Reusing cached OpenAPI for CLI $CLI_VERSION"
   else
     rm -f "$API_DOC_TMP" "$API_DOC_VERSION_TMP"
-    echo "[CodeArts API contract] Exporting the installed CLI OpenAPI in the background…"
+    echo "[CodeArts API contract] Exporting installed CLI OpenAPI in the background…"
     if timeout 30s "$CLI_BIN" generate > "$API_DOC_TMP" 2> "$API_DOC_ERROR" &&
       [ -s "$API_DOC_TMP" ] && grep -q '"paths"' "$API_DOC_TMP"; then
       mv "$API_DOC_TMP" "$API_DOC"
@@ -115,7 +131,12 @@ echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
   fi
 ) &
 
-exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4097
+# Keep the service in the foreground from the Android Service's perspective while
+# allowing the contract exporter to run after the HTTP endpoint becomes ready.
+"$CLI_BIN" serve --hostname 127.0.0.1 --port 4097 &
+SERVE_PID=$!
+trap 'kill "$SERVE_PID" 2>/dev/null || true' EXIT
+wait "$SERVE_PID"
 GUEST_ENTRYPOINT
 chmod 700 "$GUEST_ENTRYPOINT_HOST"
 

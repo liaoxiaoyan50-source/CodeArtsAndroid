@@ -14,7 +14,8 @@ done
 
 grep -Fq 'const val PORT = 4097' "$ENTRY"
 grep -Fq 'const val HOME_URL = "http://127.0.0.1:4097/"' "$ENTRY"
-grep -Fq 'exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4097' "$LAUNCHER"
+grep -Fq '"$CLI_BIN" serve --hostname 127.0.0.1 --port 4097 &' "$LAUNCHER"
+grep -Fq 'wait "$SERVE_PID"' "$LAUNCHER"
 grep -Fq '本地 CodeArts Web 管理服务：127.0.0.1:4097' "$SERVICE"
 grep -Fq 'webView.loadUrl(CodeArtsLocalWebEntry.HOME_URL)' "$ACTIVITY"
 ! grep -Fq 'CodeArtsWorkbenchRouter.resolve' "$ACTIVITY"

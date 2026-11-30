@@ -605,12 +605,15 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, "完整日志已复制，可以直接粘贴发送", Toast.LENGTH_SHORT).show()
     }
 
-    private fun checkLocalPort(): Boolean =
-        CodeArtsServerReadiness.isReady(
+    private fun checkLocalPort(): Boolean {
+        // Do not run the slower HTTP auth challenge until TCP shows the server is listening.
+        if (!CodeArtsServerReadiness.isPortListening(CodeArtsLocalWebEntry.HOME_URL)) return false
+        return CodeArtsServerReadiness.isReady(
             url = CodeArtsLocalWebEntry.HOME_URL,
             username = ServerSession.username,
             password = ServerSession.password,
         )
+    }
 
     private fun showStatus(title: String, message: String) {
         statusTitle.text = title
