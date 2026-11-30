@@ -140,6 +140,11 @@ internal object OpenCodeV2RouteTranslator {
         }
 
         val query = request.query.toMutableMap()
+        val parentID = if (body.has("parentID") && !body.isNull("parentID")) {
+            body.optString("parentID").takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         if (body.has("location") && !body.isNull("location")) {
             val location = body.optJSONObject("location")
                 ?: return rejected(400, "Session location must be an object")
@@ -147,16 +152,20 @@ internal object OpenCodeV2RouteTranslator {
                 return rejected(501, "Unsupported V2 location fields cannot be discarded")
             }
             val directory = location.optString("directory", "").trim()
-            if (!directory.startsWith("/") || directory.any { it == '\u0000' }) {
-                return rejected(400, "location.directory must be an absolute path")
+            if (parentID == null) {
+                if (!directory.startsWith("/") || directory.any { it == '\u0000' }) {
+                    return rejected(400, "location.directory must be an absolute path")
+                }
+                val existingDirectory = query["directory"]
+                if (existingDirectory != null && existingDirectory != directory) {
+                    return rejected(400, "Conflicting directory values in query and request body")
+                }
+                query["directory"] = directory
             }
-            val existingDirectory = query["directory"]
-            if (existingDirectory != null && existingDirectory != directory) {
-                return rejected(400, "Conflicting directory values in query and request body")
-            }
-            query["directory"] = directory
+            // OpenCode V2 ignores location when parentID is set; the V1 parent
+            // session already supplies the working directory.
             body.remove("location")
-        } else if (body.optString("parentID").isBlank()) {
+        } else if (parentID == null) {
             return rejected(400, "Session creation requires location.directory or parentID")
         }
 
