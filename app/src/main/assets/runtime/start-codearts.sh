@@ -131,7 +131,12 @@ echo "[CodeArts preflight] mDNS is disabled; the service remains loopback-only."
   fi
 ) &
 
-exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4097
+# Keep the service in the foreground from the Android Service's perspective while
+# allowing the contract exporter to run after the HTTP endpoint becomes ready.
+"$CLI_BIN" serve --hostname 127.0.0.1 --port 4097 &
+SERVE_PID=$!
+trap 'kill "$SERVE_PID" 2>/dev/null || true' EXIT
+wait "$SERVE_PID"
 GUEST_ENTRYPOINT
 chmod 700 "$GUEST_ENTRYPOINT_HOST"
 
