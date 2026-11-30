@@ -81,6 +81,24 @@ class CodeArtsWebUiContractInspectorTest {
         assertTrue(report.apiPaths.isEmpty())
     }
 
+    @Test fun inventoryReportContainsRoutesButNeverJavascriptSource() {
+        val report = CodeArtsWebUiContractInspector.inspectSources(
+            pageUrl = "http://127.0.0.1:4097/",
+            html = """<script src="/assets/app.js"></script>""",
+            javascriptSources = mapOf(
+                "/assets/app.js" to """fetch("/api/session"); const privateText = "do not export";""",
+            ),
+        )
+
+        val formatted = CodeArtsWebUiContractInspector.formatReport(report)
+
+        assertTrue(formatted.contains("Observed protocol hints in root-declared JavaScript: V2"))
+        assertTrue(formatted.contains("API: /api/session"))
+        assertTrue(formatted.contains("dynamically imported JavaScript chunks may not be included"))
+        assertFalse(formatted.contains("do not export"))
+        assertFalse(formatted.contains("fetch("))
+    }
+
     @Test fun ignoresApiLikeStringsThatAreNotRouteLiterals() {
         val report = CodeArtsWebUiContractInspector.inspectSources(
             pageUrl = "http://127.0.0.1:4097/",
