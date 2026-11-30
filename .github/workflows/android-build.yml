@@ -102,6 +102,14 @@ jobs:
           test "$APK_CERT" = "$KEYSTORE_CERT"
           test "$PACKAGE_ID" = "dev.codearts.mobile.stable"
 
+      - name: Upload PR Debug APK artifact
+        if: github.event_name == 'pull_request' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodeArtsAndroid-debug-pr-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Publish Debug APK to GitHub Release
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
