@@ -77,7 +77,7 @@ internal object OpenCodeV2RouteTranslator {
                     }
                 }
                 if (suffix == listOf("message") && method == "GET") {
-                    return forward(method, "$targetPath/message", request.query, request.body)
+                    return translateMessageListRequest(request, "$targetPath/message")
                 }
                 if (suffix.size == 2 && suffix[0] == "message" &&
                     method == "GET" && isSafePathSegment(suffix[1])
@@ -129,6 +129,21 @@ internal object OpenCodeV2RouteTranslator {
 
             else -> return rejected(501, "No verified V1 request/response mapping for $v2Path")
         }
+    }
+
+    private fun translateMessageListRequest(
+        request: OpenCodeV2Request,
+        targetPath: String,
+    ): OpenCodeV2Translation {
+        val allowed = setOf("limit")
+        if (request.query.keys.any { it !in allowed }) {
+            return rejected(501, "V2 message cursor, order and type filters have no verified V1 equivalent")
+        }
+        val limit = request.query["limit"]
+        if (limit != null && limit.toLongOrNull()?.let { it >= 0 } != true) {
+            return rejected(400, "Message limit must be a non-negative integer")
+        }
+        return forward("GET", targetPath, request.query, request.body)
     }
 
     private fun translateSessionListRequest(request: OpenCodeV2Request): OpenCodeV2Translation {
