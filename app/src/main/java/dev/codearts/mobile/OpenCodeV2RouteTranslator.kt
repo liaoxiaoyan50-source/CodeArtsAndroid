@@ -39,8 +39,17 @@ internal object OpenCodeV2RouteTranslator {
         }
 
         val v2Path = request.path.removePrefix("/api")
-        if (v2Path == "/info" || v2Path == "/event") {
-            return rejected(501, "V2 server-info and event responses require explicit response translation")
+        if (v2Path == "/info") {
+            return rejected(501, "V2 server-info requires a local runtime identity and configuration response")
+        }
+        if (v2Path == "/event") {
+            if (method != "GET") return rejected(405, "Only GET is supported for the V2 event stream")
+            val allowedQuery = setOf("directory", "location[directory]", "workspace")
+            if (request.query.keys.any { it !in allowedQuery }) {
+                return rejected(501, "The V1 event stream cannot apply V2 event type filters")
+            }
+            val query = normalizeLocationQuery(request.query) ?: return conflictingDirectory()
+            return forward(method, "/event", query, request.body)
         }
 
         if (v2Path == "/session") {
