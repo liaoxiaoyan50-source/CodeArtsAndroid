@@ -40,6 +40,51 @@ class OpenCodeV2RouteTranslatorTest {
     }
 
 
+
+    @Test
+    fun `maps supported session create fields and V2 permission rules to V1`() {
+        val result = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "POST",
+                path = "/api/session",
+                body = """{
+                    "location":{"directory":"/workspace"},
+                    "agent":"build",
+                    "model":{"id":"gpt-4.1","providerID":"openai","variant":"fast"},
+                    "metadata":{"issue":"42"},
+                    "permissions":[{"action":"read","resource":"src/**","effect":"allow"}]
+                }""",
+            ),
+        )
+
+        val forwarded = (result as OpenCodeV2Translation.Forward).request
+        val body = JSONObject(forwarded.body!!)
+        assertEquals("build", body.getString("agent"))
+        assertEquals("gpt-4.1", body.getJSONObject("model").getString("id"))
+        assertEquals("42", body.getJSONObject("metadata").getString("issue"))
+        assertFalse(body.has("permissions"))
+        val rules = body.getJSONArray("permission")
+        assertEquals("read", rules.getJSONObject(0).getString("permission"))
+        assertEquals("src/**", rules.getJSONObject(0).getString("pattern"))
+        assertEquals("allow", rules.getJSONObject(0).getString("action"))
+    }
+
+    @Test
+    fun `rejects invalid V2 permission effects during session creation`() {
+        val result = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "POST",
+                path = "/api/session",
+                body = """{
+                    "location":{"directory":"/workspace"},
+                    "permissions":[{"action":"read","resource":"src/**","effect":"maybe"}]
+                }""",
+            ),
+        )
+
+        assertTrue(result is OpenCodeV2Translation.Rejected)
+    }
+
     @Test
     fun `ignores child session location because V2 inherits parent location`() {
         val result = OpenCodeV2RouteTranslator.translate(
@@ -63,7 +108,7 @@ class OpenCodeV2RouteTranslatorTest {
             OpenCodeV2Request(
                 method = "POST",
                 path = "/api/session",
-                body = """{"location":{"directory":"/workspace"},"agent":"build"}""",
+                body = """{"location":{"directory":"/workspace"},"unsupported":true}""",
             ),
         )
 
