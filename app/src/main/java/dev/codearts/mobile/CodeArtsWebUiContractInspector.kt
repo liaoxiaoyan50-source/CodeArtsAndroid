@@ -125,7 +125,9 @@ internal object CodeArtsWebUiContractInspector {
         scripts.forEach { path ->
             if (totalBytes >= MAX_TOTAL_SCRIPT_BYTES) return@forEach
             val remaining = MAX_TOTAL_SCRIPT_BYTES - totalBytes
-            val bytes = fetch(resolveAssetUrl(pageUrl, path), username, password, minOf(MAX_SCRIPT_BYTES, remaining))
+            val bytes = runCatching {
+                fetch(resolveAssetUrl(pageUrl, path), username, password, minOf(MAX_SCRIPT_BYTES, remaining))
+            }.getOrNull() ?: return@forEach
             totalBytes += bytes.size
             sources[path] = bytes.toString(Charsets.UTF_8)
         }
