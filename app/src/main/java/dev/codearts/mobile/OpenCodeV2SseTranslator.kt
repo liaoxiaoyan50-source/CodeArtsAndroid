@@ -66,7 +66,7 @@ internal object OpenCodeV2SseTranslator {
         val originalType = v1.optString("type").takeIf(String::isNotBlank)
             ?: return rejected(502, "CodeArts V1 SSE event is missing its type")
         if (originalType == "server.heartbeat") {
-            return OpenCodeV2SseTranslation.Frame(": heartbeat\\n\\n")
+            return OpenCodeV2SseTranslation.Frame(": heartbeat\n\n")
         }
         val type = when (originalType) {
             "server.instance.disposed" -> "global.disposed"
