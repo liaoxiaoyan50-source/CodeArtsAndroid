@@ -82,7 +82,6 @@ internal object CodeArtsWebUiContractInspector {
                     normalizeApiPath(match.groupValues[1])?.let(routes::add)
                 }
             }
-            }
         }
 
         val apiPaths = routes.sorted()
@@ -192,7 +191,8 @@ internal object CodeArtsWebUiContractInspector {
             candidate.rawUserInfo == null
 
     private fun isHttpOrigin(uri: URI): Boolean =
-        (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)) &&
+        (uri.scheme?.equals("http", ignoreCase = true) == true ||
+            uri.scheme?.equals("https", ignoreCase = true) == true) &&
             !uri.host.isNullOrBlank() && uri.rawUserInfo == null
 
     private fun effectivePort(uri: URI): Int =
