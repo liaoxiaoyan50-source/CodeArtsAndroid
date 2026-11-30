@@ -154,18 +154,37 @@ class OpenCodeV2RouteTranslatorTest {
     }
 
     @Test
-    fun `refuses V2 info and event routes until their response contracts are adapted`() {
+    fun `keeps V2 info rejected but forwards event subscriptions to V1 stream`() {
         val info = OpenCodeV2RouteTranslator.translate(
             OpenCodeV2Request(method = "GET", path = "/api/info"),
         )
         val event = OpenCodeV2RouteTranslator.translate(
-            OpenCodeV2Request(method = "GET", path = "/api/event"),
+            OpenCodeV2Request(
+                method = "GET",
+                path = "/api/event",
+                query = mapOf("location[directory]" to "/workspace"),
+            ),
         )
 
         assertTrue(info is OpenCodeV2Translation.Rejected)
-        assertTrue(event is OpenCodeV2Translation.Rejected)
         assertEquals(501, (info as OpenCodeV2Translation.Rejected).statusCode)
-        assertEquals(501, (event as OpenCodeV2Translation.Rejected).statusCode)
+        val forwarded = (event as OpenCodeV2Translation.Forward).request
+        assertEquals("/event", forwarded.path)
+        assertEquals(mapOf("directory" to "/workspace"), forwarded.query)
+    }
+
+    @Test
+    fun `rejects V2 event type filters unsupported by legacy event stream`() {
+        val result = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "GET",
+                path = "/api/event",
+                query = mapOf("types" to "session.status"),
+            ),
+        )
+
+        assertTrue(result is OpenCodeV2Translation.Rejected)
+        assertEquals(501, (result as OpenCodeV2Translation.Rejected).statusCode)
     }
 
     @Test
