@@ -1,13 +1,12 @@
 package dev.codearts.mobile
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Minimal, explicit V2-to-CodeArts-V1 HTTP request model.
- *
- * The adapter deliberately forwards only routes whose V1 counterpart is known.
- * A route that needs event or payload translation is rejected until that
- * translation has a dedicated implementation and regression tests.
+ * Transport-independent request model for OpenCode V2 -> CodeArts V1.
+ * Forward describes the V1 request only; a matching response transformer is
+ * still required before V1 data can be exposed through the V2 WebView.
  */
 internal data class OpenCodeV2Request(
     val method: String,
@@ -28,183 +27,190 @@ internal sealed interface OpenCodeV2Translation {
     data class Rejected(val statusCode: Int, val reason: String) : OpenCodeV2Translation
 }
 
-/**
- * Resolves the first Stage 1 set of OpenCode V2 routes to the installed
- * CodeArts CLI's V1-compatible API.
- *
- * This class is intentionally transport-independent so route behavior can be
- * tested without an Android device or a live CodeArts process.
- */
+/** Explicit allowlist for the first V2 request-translation slice. */
 internal object OpenCodeV2RouteTranslator {
     private const val API_PREFIX = "/api/"
 
     fun translate(request: OpenCodeV2Request): OpenCodeV2Translation {
         val method = request.method.trim().uppercase()
-        if (method.isEmpty()) {
-            return rejected(400, "HTTP method is required")
-        }
-        if (!request.path.startsWith(API_PREFIX) || request.path == API_PREFIX) {
+        if (method.isEmpty()) return rejected(400, "HTTP method is required")
+        if (!request.path.startsWith(API_PREFIX)) {
             return rejected(404, "Only OpenCode V2 /api routes are handled by this adapter")
         }
 
         val v2Path = request.path.removePrefix("/api")
-        if (v2Path == "/event") {
-            return rejected(501, "V2 event envelopes require an explicit V1-to-V2 event translator")
-        }
-
-        if (v2Path == "/health") {
-            return forwardOnly(method, "GET", "/global/health", request)
+        if (v2Path == "/info" || v2Path == "/event") {
+            return rejected(501, "V2 server-info and event responses require explicit response translation")
         }
 
         if (v2Path == "/session") {
             return when (method) {
-                "GET" -> forward(method, "/session", normalizeQuery(request.query, allowLocation = false), request.body)
+                "GET" -> forward(method, "/session", request.query, request.body)
                 "POST" -> translateSessionCreate(request)
                 else -> rejected(405, "Method $method is not supported for /api/session")
             }
         }
 
-        if (v2Path == "/session/status") {
-            return forwardOnly(method, "GET", "/session/status", request)
-        }
-
         val segments = v2Path.removePrefix("/").split("/")
-        if (segments.firstOrNull() == "session" && segments.size >= 2) {
-            val sessionID = segments[1]
-            if (!isSafePathSegment(sessionID)) {
-                return rejected(400, "Invalid session ID path segment")
-            }
-            val suffix = segments.drop(2)
-            val targetPath = "/session/${sessionID}"
-            return when {
-                suffix.isEmpty() -> when (method) {
-                    "GET", "PATCH", "DELETE" -> forward(method, targetPath, request.query, request.body)
-                    else -> rejected(405, "Method $method is not supported for a session resource")
+        when (segments.firstOrNull()) {
+            "session" -> {
+                if (segments.size < 2 || !isSafePathSegment(segments[1])) {
+                    return rejected(400, "Invalid session ID path segment")
+                }
+                val sessionID = segments[1]
+                val suffix = segments.drop(2)
+                val targetPath = "/session/$sessionID"
+
+                if (suffix.isEmpty()) {
+                    return when (method) {
+                        "GET", "PATCH", "DELETE" -> forward(method, targetPath, request.query, request.body)
+                        else -> rejected(405, "Method $method is not supported for a session resource")
+                    }
+                }
+                if (suffix == listOf("message") && method == "GET") {
+                    return forward(method, "$targetPath/message", request.query, request.body)
+                }
+                if (suffix.size == 2 && suffix[0] == "message" &&
+                    method == "GET" && isSafePathSegment(suffix[1])
+                ) {
+                    return forward(method, "$targetPath/message/" + suffix[1], request.query, request.body)
                 }
 
-                suffix == listOf("message") && method == "GET" ->
-                    forward(method, "$targetPath/message", request.query, request.body)
+                return when {
+                    suffix == listOf("prompt") && method == "POST" ->
+                        translatePrompt(request, "$targetPath/prompt_async")
 
-                suffix.size == 2 && suffix[0] == "message" && method == "GET" &&
-                    isSafePathSegment(suffix[1]) ->
-                    forward(method, "$targetPath/message/${suffix[1]}", request.query, request.body)
+                    suffix == listOf("interrupt") && method == "POST" -> {
+                        if (request.query.isNotEmpty()) {
+                            rejected(501, "The V2 interrupt resume query has no verified V1 equivalent")
+                        } else {
+                            forward(method, "$targetPath/abort", emptyMap(), request.body)
+                        }
+                    }
 
-                suffix == listOf("prompt") && method == "POST" ->
-                    translatePrompt(request, "$targetPath/prompt_async")
+                    suffix.size == 3 && suffix[0] == "permission" &&
+                        suffix[2] == "reply" && method == "POST" &&
+                        isSafePathSegment(suffix[1]) ->
+                        translatePermissionReply(request, "$targetPath/permissions/" + suffix[1])
 
-                suffix == listOf("abort") && method == "POST" ->
-                    forward(method, "$targetPath/abort", request.query, request.body)
-
-                suffix == listOf("fork") && method == "POST" ->
-                    forward(method, "$targetPath/fork", request.query, request.body)
-
-                suffix == listOf("diff") && method == "GET" ->
-                    forward(method, "$targetPath/diff", request.query, request.body)
-
-                suffix == listOf("children") && method == "GET" ->
-                    forward(method, "$targetPath/children", request.query, request.body)
-
-                suffix == listOf("todo") && method == "GET" ->
-                    forward(method, "$targetPath/todo", request.query, request.body)
-
-                suffix == listOf("command") && method == "POST" ->
-                    forward(method, "$targetPath/command", request.query, request.body)
-
-                suffix.size == 2 && suffix[0] == "permissions" &&
-                    method == "POST" && isSafePathSegment(suffix[1]) ->
-                    forward(method, "$targetPath/permissions/${suffix[1]}", request.query, request.body)
-
-                suffix == listOf("prompt") || suffix == listOf("abort") ||
-                    suffix == listOf("fork") || suffix == listOf("diff") ||
-                    suffix == listOf("children") || suffix == listOf("todo") ||
-                    suffix == listOf("command") ->
-                    rejected(405, "Method $method is not supported for $v2Path")
-
-                else -> rejected(501, "No verified CodeArts V1 mapping for $v2Path")
+                    else -> rejected(
+                        if (isKnownSessionRoute(suffix)) 405 else 501,
+                        "No verified V1 request/response mapping for " + request.method + " " + request.path,
+                    )
+                }
             }
-        }
 
-        if (segments.firstOrNull() == "agent") {
-            return when {
-                segments.size == 1 && method == "GET" ->
-                    forward(method, "/agent", normalizeQuery(request.query, allowLocation = true), request.body)
-                segments.size == 2 && method == "GET" && isSafePathSegment(segments[1]) ->
-                    forward(method, "/agent/${segments[1]}", normalizeQuery(request.query, allowLocation = true), request.body)
-                else -> rejected(501, "No verified CodeArts V1 mapping for $v2Path")
+            "agent" -> {
+                if (method != "GET") return rejected(405, "Only GET is supported for V2 agent routes")
+                if (segments.size !in 1..2 || (segments.size == 2 && !isSafePathSegment(segments[1]))) {
+                    return rejected(400, "Invalid agent path")
+                }
+                val query = normalizeLocationQuery(request.query) ?: return conflictingDirectory()
+                val path = if (segments.size == 1) "/agent" else "/agent/" + segments[1]
+                return forward(method, path, query, request.body)
             }
-        }
 
-        if (segments.firstOrNull() == "provider") {
-            return when {
-                segments.size == 1 && method == "GET" ->
-                    forward(method, "/provider", normalizeQuery(request.query, allowLocation = true), request.body)
-                segments.size == 2 && method == "GET" && isSafePathSegment(segments[1]) ->
-                    forward(method, "/provider/${segments[1]}", normalizeQuery(request.query, allowLocation = true), request.body)
-                else -> rejected(501, "No verified CodeArts V1 mapping for $v2Path")
+            "provider" -> {
+                if (method != "GET") return rejected(405, "Only GET is supported for V2 provider routes")
+                if (segments.size !in 1..2 || (segments.size == 2 && !isSafePathSegment(segments[1]))) {
+                    return rejected(400, "Invalid provider path")
+                }
+                val query = normalizeLocationQuery(request.query) ?: return conflictingDirectory()
+                val path = if (segments.size == 1) "/provider" else "/provider/" + segments[1]
+                return forward(method, path, query, request.body)
             }
-        }
 
-        val simpleGetRoutes = setOf(
-            "/file",
-            "/file/content",
-            "/file/status",
-            "/find",
-            "/find/file",
-            "/find/symbol",
-        )
-        if (v2Path in simpleGetRoutes) {
-            return forwardOnly(method, "GET", v2Path, request)
+            else -> return rejected(501, "No verified V1 request/response mapping for $v2Path")
         }
-
-        return rejected(501, "No verified CodeArts V1 mapping for $v2Path")
     }
 
     private fun translateSessionCreate(request: OpenCodeV2Request): OpenCodeV2Translation {
-        if (request.body.isNullOrBlank()) {
-            return rejected(400, "Session creation requires a JSON location.directory")
-        }
-
-        val body = runCatching { JSONObject(request.body) }.getOrElse {
+        val rawBody = request.body?.takeIf { it.isNotBlank() }
+            ?: return rejected(400, "Session creation body is required")
+        val body = runCatching { JSONObject(rawBody) }.getOrElse {
             return rejected(400, "Session creation body must be valid JSON")
         }
-        val location = body.optJSONObject("location")
-            ?: return rejected(400, "Session creation requires location.directory")
-        val directory = location.optString("directory", "").trim()
-        if (!directory.startsWith("/") || directory.any { it == '\u0000' }) {
-            return rejected(400, "location.directory must be an absolute path")
+
+        val allowedFields = setOf("id", "parentID", "title", "location")
+        if (body.keys().asSequence().any { it !in allowedFields }) {
+            return rejected(501, "Session create fields other than location, parentID and title are not translated yet")
         }
-        if (location.keys().asSequence().any { it != "directory" }) {
-            return rejected(501, "Unsupported session location fields cannot be discarded")
+        if (body.has("id")) {
+            return rejected(501, "Client-supplied V2 session IDs are not supported by the V1 create mapping")
         }
 
-        val queryDirectory = request.query["directory"]
-        if (queryDirectory != null && queryDirectory != directory) {
-            return rejected(400, "Conflicting directory values in query and request body")
+        val query = request.query.toMutableMap()
+        if (body.has("location") && !body.isNull("location")) {
+            val location = body.optJSONObject("location")
+                ?: return rejected(400, "Session location must be an object")
+            if (location.keys().asSequence().any { it != "directory" }) {
+                return rejected(501, "Unsupported V2 location fields cannot be discarded")
+            }
+            val directory = location.optString("directory", "").trim()
+            if (!directory.startsWith("/") || directory.any { it == '\u0000' }) {
+                return rejected(400, "location.directory must be an absolute path")
+            }
+            val existingDirectory = query["directory"]
+            if (existingDirectory != null && existingDirectory != directory) {
+                return rejected(400, "Conflicting directory values in query and request body")
+            }
+            query["directory"] = directory
+            body.remove("location")
+        } else if (body.optString("parentID").isBlank()) {
+            return rejected(400, "Session creation requires location.directory or parentID")
         }
-        val query = request.query.toMutableMap().apply { put("directory", directory) }
-        body.remove("location")
+
         return forward("POST", "/session", query, body.toString())
     }
 
-    private fun translatePrompt(request: OpenCodeV2Request, targetPath: String): OpenCodeV2Translation {
-        if (request.body.isNullOrBlank()) {
-            return rejected(400, "Prompt body is required")
-        }
-        val body = runCatching { JSONObject(request.body) }.getOrElse {
+    private fun translatePrompt(
+        request: OpenCodeV2Request,
+        targetPath: String,
+    ): OpenCodeV2Translation {
+        val rawBody = request.body?.takeIf { it.isNotBlank() }
+            ?: return rejected(400, "Prompt body is required")
+        val body = runCatching { JSONObject(rawBody) }.getOrElse {
             return rejected(400, "Prompt body must be valid JSON")
         }
-        if (body.optJSONArray("parts") == null) {
-            return rejected(400, "Prompt body must contain a parts array")
+        if (body.keys().asSequence().any { it !in setOf("id", "text") }) {
+            return rejected(501, "Prompt files, agents, skills, metadata and delivery options are not translated yet")
         }
-        return forward("POST", targetPath, request.query, request.body)
+        val text = body.optString("text", "")
+        if (text.isBlank()) return rejected(400, "Prompt text must not be blank")
+
+        val parts = JSONArray().put(JSONObject().put("type", "text").put("text", text))
+        val v1Body = JSONObject().put("parts", parts)
+        if (body.has("id") && !body.isNull("id")) {
+            v1Body.put("messageID", body.getString("id"))
+        }
+        return forward("POST", targetPath, request.query, v1Body.toString())
     }
 
-    private fun normalizeQuery(
-        query: Map<String, String>,
-        allowLocation: Boolean,
-    ): Map<String, String>? {
+    private fun translatePermissionReply(
+        request: OpenCodeV2Request,
+        targetPath: String,
+    ): OpenCodeV2Translation {
+        val rawBody = request.body?.takeIf { it.isNotBlank() }
+            ?: return rejected(400, "Permission reply body is required")
+        val body = runCatching { JSONObject(rawBody) }.getOrElse {
+            return rejected(400, "Permission reply body must be valid JSON")
+        }
+        if (body.keys().asSequence().any { it !in setOf("decision", "message") }) {
+            return rejected(501, "Unsupported permission reply fields cannot be discarded")
+        }
+        if (body.has("message") && !body.isNull("message") && body.optString("message").isNotBlank()) {
+            return rejected(501, "Permission reply message is not supported by the V1 response endpoint")
+        }
+        val decision = body.optString("decision", "")
+        if (decision !in setOf("once", "always", "reject")) {
+            return rejected(400, "Permission decision must be once, always or reject")
+        }
+        val v1Body = JSONObject().put("response", decision)
+        return forward("POST", targetPath, request.query, v1Body.toString())
+    }
+
+    private fun normalizeLocationQuery(query: Map<String, String>): Map<String, String>? {
         val locationDirectory = query["location[directory]"] ?: return query
-        if (!allowLocation) return null
         val currentDirectory = query["directory"]
         if (currentDirectory != null && currentDirectory != locationDirectory) return null
         return query.toMutableMap().apply {
@@ -213,34 +219,26 @@ internal object OpenCodeV2RouteTranslator {
         }
     }
 
-    private fun forwardOnly(
-        actualMethod: String,
-        expectedMethod: String,
-        targetPath: String,
-        request: OpenCodeV2Request,
-    ): OpenCodeV2Translation {
-        if (actualMethod != expectedMethod) {
-            return rejected(405, "Method $actualMethod is not supported for ${request.path}")
-        }
-        return forward(actualMethod, targetPath, request.query, request.body)
-    }
+    private fun isKnownSessionRoute(suffix: List<String>): Boolean =
+        suffix in listOf(
+            listOf("fork"), listOf("agent"), listOf("model"), listOf("move"),
+            listOf("command"), listOf("diff"), listOf("permission"), listOf("interrupt"),
+        )
+
+    private fun isSafePathSegment(value: String): Boolean =
+        value.isNotBlank() && value != "." && value != ".." &&
+            !value.contains('/') && !value.contains('\\') && !value.contains('\u0000')
+
+    private fun conflictingDirectory() =
+        rejected(400, "Conflicting V2 location.directory and V1 directory query values")
 
     private fun forward(
         method: String,
         path: String,
-        query: Map<String, String>?,
+        query: Map<String, String>,
         body: String?,
-    ): OpenCodeV2Translation {
-        if (query == null) {
-            return rejected(400, "Conflicting or unsupported location query parameters")
-        }
-        return OpenCodeV2Translation.Forward(
-            CodeArtsV1Request(method = method, path = path, query = query, body = body),
-        )
-    }
-
-    private fun isSafePathSegment(value: String): Boolean =
-        value.isNotBlank() && value != "." && value != ".." && !value.contains('\\') && !value.contains('\u0000')
+    ): OpenCodeV2Translation =
+        OpenCodeV2Translation.Forward(CodeArtsV1Request(method, path, query, body))
 
     private fun rejected(statusCode: Int, reason: String) =
         OpenCodeV2Translation.Rejected(statusCode, reason)
