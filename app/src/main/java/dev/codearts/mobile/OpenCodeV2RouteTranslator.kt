@@ -60,6 +60,24 @@ internal object OpenCodeV2RouteTranslator {
             }
         }
 
+        if (v2Path == "/project" && method == "GET") {
+            return forward(method, "/project", request.query, request.body)
+        }
+
+        if (v2Path == "/provider" && method == "GET") {
+            // CodeArts V1 exposes the configured provider/model catalogue through
+            // /config; /provider triggers a network model refresh and is not used.
+            return forward("GET", "/config", emptyMap(), null)
+        }
+
+        if (v2Path == "/model" && method == "GET") {
+            return forward("GET", "/config", emptyMap(), null)
+        }
+
+        if (v2Path == "/model/default" && method == "GET") {
+            return forward("GET", "/config", emptyMap(), null)
+        }
+
         val segments = v2Path.removePrefix("/").split("/")
         when (segments.firstOrNull()) {
             "session" -> {
@@ -135,7 +153,7 @@ internal object OpenCodeV2RouteTranslator {
         request: OpenCodeV2Request,
         targetPath: String,
     ): OpenCodeV2Translation {
-        val allowed = setOf("limit")
+        val allowed = setOf("limit", "order")
         if (request.query.keys.any { it !in allowed }) {
             return rejected(501, "V2 message cursor, order and type filters have no verified V1 equivalent")
         }
@@ -147,9 +165,9 @@ internal object OpenCodeV2RouteTranslator {
     }
 
     private fun translateSessionListRequest(request: OpenCodeV2Request): OpenCodeV2Translation {
-        val allowed = setOf("directory", "limit", "search", "subpath")
+        val allowed = setOf("directory", "limit", "order", "search", "subpath")
         if (request.query.keys.any { it !in allowed }) {
-            return rejected(501, "V2 session filters other than directory, limit, search and subpath have no V1 equivalent")
+            return rejected(501, "V2 session filters other than directory, limit, order, search and subpath have no V1 equivalent")
         }
         val directory = request.query["directory"]
         if (directory != null && !directory.startsWith("/")) {
@@ -249,8 +267,19 @@ internal object OpenCodeV2RouteTranslator {
         val body = runCatching { JSONObject(rawBody) }.getOrElse {
             return rejected(400, "Prompt body must be valid JSON")
         }
-        if (body.keys().asSequence().any { it !in setOf("id", "text") }) {
-            return rejected(501, "Prompt files, agents, skills, metadata and delivery options are not translated yet")
+        val allowedFields = setOf("id", "text", "files", "agents", "metadata", "delivery", "resume")
+        if (body.keys().asSequence().any { it !in allowedFields }) {
+            return rejected(501, "Prompt contains fields without a verified V1 equivalent")
+        }
+        if (!isNullOrEmpty(body, "files")) {
+            return rejected(501, "Prompt file attachments are not translated yet")
+        }
+        val agent = body.optJSONArray("agents")
+        if (agent != null && agent.length() > 0) {
+            return rejected(501, "Prompt agent selection is not translated yet")
+        }
+        if (body.optBoolean("resume", false)) {
+            return rejected(501, "Prompt resume is not translated yet")
         }
         val text = body.optString("text", "")
         if (text.isBlank()) return rejected(400, "Prompt text must not be blank")
@@ -293,6 +322,16 @@ internal object OpenCodeV2RouteTranslator {
         return query.toMutableMap().apply {
             remove("location[directory]")
             put("directory", locationDirectory)
+        }
+    }
+
+    private fun isNullOrEmpty(body: JSONObject, key: String): Boolean {
+        if (!body.has(key) || body.isNull(key)) return true
+        return when (val value = body.opt(key)) {
+            is JSONArray -> value.length() == 0
+            is String -> value.isBlank()
+            is JSONObject -> value.length() == 0
+            else -> false
         }
     }
 
