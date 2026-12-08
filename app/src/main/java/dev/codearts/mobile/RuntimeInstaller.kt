@@ -367,8 +367,11 @@ class RuntimeInstaller(private val context: Context) {
     companion object {
         const val PROOT_URL = "https://github.com/ahmed-alnassif/proot/releases/download/v26.10.08-a179d3e/proot-aarch64.zip"
         const val PROOT_SHA256 = "d621d71fb68bf07accbada37ffc4208cf4a963eed70916ee68f848cbd9555cc3"
-        const val UBUNTU_URL = "https://partner-images.canonical.com/oci/noble/current/ubuntu-noble-oci-arm64-root.tar.gz"
-        const val UBUNTU_SHA256 = "5a9ff44455967f63474d9dfa66950d9f21d7bdb5748527edc038b7d3c59286de"
+        // Pin the dated Canonical build, never the mutable /current/ alias: Canonical
+        // republishes noble/current/ on every refresh, so a fixed SHA-256 below would
+        // fail verification after each upstream rebuild (observed 2026-12-02).
+        const val UBUNTU_URL = "https://partner-images.canonical.com/oci/noble/20261202.1/ubuntu-noble-oci-arm64-root.tar.gz"
+        const val UBUNTU_SHA256 = "eaa62aabca4714313ad7e95e82a9f912a58ff61fca4e898a8fc19c8928a2ebbf"
         private const val MAX_DOWNLOAD_BYTES = 256L * 1024 * 1024
         private const val DOWNLOAD_ATTEMPTS = 4
         private const val DOWNLOAD_RETRY_BASE_DELAY_MS = 1_500L

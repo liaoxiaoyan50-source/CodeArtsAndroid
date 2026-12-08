@@ -39,5 +39,5 @@ If bootstrap fails, the app retains the verified PRoot and rootfs. A retry only 
 ## Pinned runtime sources
 
 - PRoot Android ARM64 package: `ahmed-alnassif/proot` release `v26.10.08-a179d3e`, asset `proot-aarch64.zip`, SHA-256 `d621d71fb68bf07accbada37ffc4208cf4a963eed70916ee68f848cbd9555cc3`.
-- Ubuntu 24.04 Noble OCI ARM64 rootfs: Canonical `partner-images.canonical.com/oci/noble/current/ubuntu-noble-oci-arm64-root.tar.gz`, SHA-256 `5a9ff44455967f63474d9dfa66950d9f21d7bdb5748527edc038b7d3c59286de`.
+- Ubuntu 24.04 Noble OCI ARM64 rootfs: Canonical `partner-images.canonical.com/oci/noble/20261202.1/ubuntu-noble-oci-arm64-root.tar.gz`, SHA-256 `eaa62aabca4714313ad7e95e82a9f912a58ff61fca4e898a8fc19c8928a2ebbf`. The dated build is pinned deliberately: `oci/noble/current/` is a mutable alias that Canonical republishes on every refresh, so a fixed digest against `current/` fails verification after each upstream rebuild.
 - Huawei Cloud CLI installer: regional official CodeArts CLI install script configured in `bootstrap-codearts.sh`. Authorization is a separate user step.
