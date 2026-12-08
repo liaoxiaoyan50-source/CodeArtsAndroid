@@ -102,6 +102,34 @@ jobs:
           test "$APK_CERT" = "$KEYSTORE_CERT"
           test "$PACKAGE_ID" = "dev.codearts.mobile.stable"
 
+      - name: Publish PR Debug APK to pre-release (best effort)
+        id: pr_release
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && success()
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pr-${{ github.event.pull_request.number }}
+          name: "CodeArtsAndroid PR #${{ github.event.pull_request.number }} Debug APK"
+          target_commitish: ${{ github.event.pull_request.head.sha }}
+          body: |
+            Automated Debug APK build from pull request #${{ github.event.pull_request.number }}.
+            Commit: ${{ github.event.pull_request.head.sha }}
+            Workflow run: #${{ github.run_number }}
+            This pre-release is refreshed on every push; the app-debug.apk asset is replaced in place.
+            Package id: dev.codearts.mobile.stable (debug signing key; not for production).
+            The APK starts the official Huawei Cloud CodeArts CLI in Android/Bionic PRoot + Ubuntu 24.04 ARM64.
+            Android WebView opens the Web management page served by the local codearts serve process at 127.0.0.1:4097.
+            mDNS and LAN exposure remain disabled; local service access is loopback-only.
+            Runtime payloads are downloaded and verified on first launch.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: true
+          make_latest: false
+      - name: Report PR APK pre-release outcome
+        if: github.event_name == 'pull_request' && always()
+        run: |
+          echo "PR APK pre-release publish: ${{ steps.pr_release.outcome }}" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish Debug APK to GitHub Release
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
