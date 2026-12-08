@@ -54,15 +54,16 @@ internal class OpenCodeV2SseFrameBuffer(
         builder.setLength(0)
     }
 
+    /** Returns the frame end index and the index just past the separator. */
     private fun nextBoundary(): Pair<Int, Int>? {
         val lf = builder.indexOf("\n\n")
         val crlf = builder.indexOf("\r\n\r\n")
         return when {
             lf < 0 && crlf < 0 -> null
-            crlf < 0 -> lf to 2
-            lf < 0 -> crlf to 4
-            lf < crlf -> lf to 2
-            else -> crlf to 4
+            crlf < 0 -> lf to lf + 2
+            lf < 0 -> crlf to crlf + 4
+            lf < crlf -> lf to lf + 2
+            else -> crlf to crlf + 4
         }
     }
 
