@@ -143,6 +143,9 @@ class CodeArtsRuntimeService : Service() {
             )
             exportLocalApiContractWhenReady(
                 rootfs = paths.rootfs,
+                logFile = paths.log,
+                username = username,
+                password = password,
                 secrets = listOf(username, password, cliCredentials.accessKey, cliCredentials.secretKey),
             )
             watcher.execute {
@@ -167,7 +170,13 @@ class CodeArtsRuntimeService : Service() {
         }
     }
 
-    private fun exportLocalApiContractWhenReady(rootfs: java.io.File, secrets: List<String>) {
+    private fun exportLocalApiContractWhenReady(
+        rootfs: java.io.File,
+        logFile: java.io.File,
+        username: String,
+        password: String,
+        secrets: List<String>,
+    ) {
         if (!apiContractExportStarted.compareAndSet(false, true)) return
         Thread({
             val dataDir = java.io.File(rootfs, "root/.codeartsdoer/cli-data")
@@ -189,6 +198,7 @@ class CodeArtsRuntimeService : Service() {
                     Handler(Looper.getMainLooper()).post {
                         Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
                     }
+                    inspectOriginalWebUi(logFile, username, password, secrets)
                     return@Thread
                 }
                 try {
@@ -205,10 +215,55 @@ class CodeArtsRuntimeService : Service() {
                         Toast.LENGTH_LONG,
                     ).show()
                 }
+                inspectOriginalWebUi(logFile, username, password, secrets)
             }
         }, "codearts-api-contract-export").apply {
             isDaemon = true
             start()
+        }
+    }
+
+    private fun inspectOriginalWebUi(
+        logFile: java.io.File,
+        username: String,
+        password: String,
+        secrets: List<String>,
+    ) {
+        val result = runCatching {
+            CodeArtsWebUiContractInspector.inspect(username, password)
+        }
+        val report = result.fold(
+            onSuccess = { inventory ->
+                val formatted = CodeArtsWebUiContractInspector.formatReport(inventory)
+                val safeReport = CredentialLogRedactor.redact(formatted, secrets)
+                val destination = runCatching {
+                    CodeArtsWebUiInventoryExporter.exportToDownloads(this, safeReport)
+                }.getOrNull()
+                if (destination != null) {
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(
+                            applicationContext,
+                            "原 Web UI API 路由盘点已导出：$destination",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    formatted + buildString { appendLine("Export: $destination") }
+                } else {
+                    formatted + buildString { appendLine("Export unavailable; see app runtime log.") }
+                }
+            },
+            onFailure = { error ->
+                buildString {
+                    appendLine("Original CodeArts Web UI API inventory")
+                    appendLine("Inspection unavailable: ${error.javaClass.simpleName}: ${error.message}")
+                }
+            },
+        )
+        runCatching {
+            OutputStreamWriter(FileOutputStream(logFile, true), Charsets.UTF_8).buffered().use { writer ->
+                writer.newLine()
+                writer.write(CredentialLogRedactor.redact(report, secrets))
+            }
         }
     }
 
