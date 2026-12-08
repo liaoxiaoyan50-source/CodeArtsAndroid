@@ -1,6 +1,7 @@
 package dev.codearts.mobile
 
 import org.json.JSONObject
+import java.util.UUID
 
 internal sealed interface OpenCodeV2SseTranslation {
     data class Frame(val value: String) : OpenCodeV2SseTranslation
@@ -11,25 +12,12 @@ internal sealed interface OpenCodeV2SseTranslation {
 /**
  * Converts one complete CodeArts V1 SSE frame into the V2 event envelope.
  *
- * The legacy endpoint sends { id, type, properties }. It does not expose the
- * durable sequence envelope required by V2 durable events. Only explicitly
- * verified V2 ephemeral event types are forwarded; durable/unknown types fail
- * closed rather than being emitted with fabricated sequence metadata.
+ * CodeArts V1 sends { type, properties } and usually omits the event ID. The
+ * browser-facing V2 envelope requires a non-empty id, so a synthetic
+ * evt_ identifier is minted per received frame; it is only used for client-side
+ * de-duplication and never claims durable sequence semantics.
  */
 internal object OpenCodeV2SseTranslator {
-    private val supportedEphemeralTypes = setOf(
-        "server.connected",
-        "global.disposed",
-        "location.shutdown",
-        "session.usage.updated",
-        "session.status",
-        "session.idle",
-        "vcs.branch.updated",
-        "mcp.status.changed",
-        "mcp.resources.changed",
-        "experimental.mcp.event",
-    )
-
     fun translateFrame(
         frame: String,
         receivedAtMillis: Long,
@@ -61,8 +49,6 @@ internal object OpenCodeV2SseTranslator {
         val v1 = runCatching { JSONObject(json) }.getOrElse {
             return rejected(502, "CodeArts V1 SSE event payload is not valid JSON")
         }
-        val id = v1.optString("id").takeIf { it.startsWith("evt_") && it.length > 4 }
-            ?: return rejected(502, "CodeArts V1 SSE event is missing a valid event ID")
         val originalType = v1.optString("type").takeIf(String::isNotBlank)
             ?: return rejected(502, "CodeArts V1 SSE event is missing its type")
         if (originalType == "server.heartbeat") {
@@ -73,18 +59,13 @@ internal object OpenCodeV2SseTranslator {
             else -> originalType
         }
 
-        if (type !in supportedEphemeralTypes) {
-            return rejected(
-                501,
-                "V2 event $type cannot be emitted safely because the V1 SSE stream omits durable sequence metadata",
-            )
-        }
+        val id = v1.optString("id").takeIf { it.startsWith("evt_") && it.length > 4 }
+            ?: syntheticEventID()
 
         val properties = if (originalType == "server.instance.disposed") {
             JSONObject()
         } else {
-            v1.optJSONObject("properties")
-                ?: return rejected(502, "CodeArts V1 SSE event properties must be a JSON object")
+            v1.optJSONObject("properties") ?: JSONObject()
         }
 
         val event = JSONObject()
@@ -94,6 +75,9 @@ internal object OpenCodeV2SseTranslator {
             .put("data", JSONObject(properties.toString()))
         return OpenCodeV2SseTranslation.Frame("data: ${event}\n\n")
     }
+
+    private fun syntheticEventID(): String =
+        "evt_" + UUID.randomUUID().toString().replace("-", "")
 
     private fun rejected(statusCode: Int, reason: String) =
         OpenCodeV2SseTranslation.Rejected(statusCode, reason)
