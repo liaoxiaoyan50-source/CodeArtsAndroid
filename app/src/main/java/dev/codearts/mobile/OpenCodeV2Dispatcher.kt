@@ -34,6 +34,13 @@ internal sealed interface OpenCodeV2DispatchResult {
     data class Rejected(val statusCode: Int, val reason: String) : OpenCodeV2DispatchResult
 }
 
+/** Immutable facts the browser-facing V2 boundary advertises about this runtime. */
+internal data class OpenCodeV2LocalEnvironment(
+    val pid: Long,
+    val version: String,
+    val workspaceDirectory: String,
+)
+
 /**
  * Request/response wiring for the V2 boundary.
  *
@@ -45,7 +52,26 @@ internal object OpenCodeV2Dispatcher {
     fun dispatch(
         request: OpenCodeV2Request,
         transport: CodeArtsV1Transport,
+        environment: OpenCodeV2LocalEnvironment? = null,
     ): OpenCodeV2DispatchResult {
+        if (request.method.equals("GET", ignoreCase = true) && environment != null) {
+            when (request.path) {
+                HEALTH_PATH -> return OpenCodeV2DispatchResult.Completed(
+                    200,
+                    org.json.JSONObject()
+                        .put("pid", environment.pid)
+                        .put("healthy", true)
+                        .put("version", environment.version)
+                        .toString(),
+                )
+
+                ACTIVE_SESSIONS_PATH -> return OpenCodeV2DispatchResult.Completed(
+                    200,
+                    org.json.JSONObject().put("data", org.json.JSONObject()).toString(),
+                )
+            }
+        }
+
         val forwarded = when (val translation = OpenCodeV2RouteTranslator.translate(request)) {
             is OpenCodeV2Translation.Rejected ->
                 return OpenCodeV2DispatchResult.Rejected(translation.statusCode, translation.reason)
@@ -77,6 +103,7 @@ internal object OpenCodeV2Dispatcher {
                 method = request.method,
                 path = request.path,
                 body = upstream.body,
+                workspaceDirectory = environment?.workspaceDirectory ?: "/",
             )
         ) {
             is OpenCodeV2ResponseTranslation.Json ->
@@ -87,6 +114,8 @@ internal object OpenCodeV2Dispatcher {
     }
 
     private const val EVENT_PATH = "/api/event"
+    private const val HEALTH_PATH = "/api/health"
+    private const val ACTIVE_SESSIONS_PATH = "/api/session/active"
 }
 
 /** Builds the Basic Auth header injected server-side for every V1 call. */
