@@ -87,7 +87,8 @@ jobs:
         run: ./scripts/validate-source.sh
       - name: Unit tests and APK
         run: |
-          gradle -PciVersionCode=${{ github.run_number }} :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
+          set -o pipefail
+          gradle -PciVersionCode=${{ github.run_number }} :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee gradle-build.log
           unzip -Z1 app/build/outputs/apk/debug/app-debug.apk | grep -Fx 'lib/arm64-v8a/libproot-loader.so'
           APK="app/build/outputs/apk/debug/app-debug.apk"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
@@ -101,6 +102,25 @@ jobs:
           test -n "$KEYSTORE_CERT"
           test "$APK_CERT" = "$KEYSTORE_CERT"
           test "$PACKAGE_ID" = "dev.codearts.mobile.stable"
+
+      - name: Publish Gradle diagnostics
+        if: failure()
+        run: |
+          {
+            echo "### Gradle diagnostics"
+            echo ""
+            echo '```text'
+            tail -n 160 gradle-build.log 2>/dev/null || echo "no gradle-build.log captured"
+            echo '```'
+            echo ""
+            echo "### Failing unit test cases"
+            for report in app/build/test-results/testDebugUnitTest/*.xml; do
+              [ -f "$report" ] || continue
+              echo "- $(basename "$report")"
+              grep -o 'testcase name="[^"]*"' "$report" | head -30 || true
+              grep -o '<failure message="[^"]*"' "$report" | head -5 || true
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish PR Debug APK to pre-release (best effort)
         id: pr_release
