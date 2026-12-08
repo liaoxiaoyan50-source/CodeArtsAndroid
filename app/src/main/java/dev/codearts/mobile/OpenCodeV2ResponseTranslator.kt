@@ -20,6 +20,7 @@ internal object OpenCodeV2ResponseTranslator {
         method: String,
         path: String,
         body: String,
+        workspaceDirectory: String = "/",
     ): OpenCodeV2ResponseTranslation {
         val verb = method.trim().uppercase()
         return when {
@@ -31,10 +32,135 @@ internal object OpenCodeV2ResponseTranslator {
             path == "/api/session" && verb == "POST" -> translateSessionDetail(body)
             path.matches(Regex("^/api/session/[^/]+$")) && verb == "GET" ->
                 translateSessionDetail(body)
+            path == "/api/project" && verb == "GET" -> translateProjectList(body)
+            path == "/api/provider" && verb == "GET" ->
+                translateProviderCatalog(body, workspaceDirectory)
+            path == "/api/model" && verb == "GET" ->
+                translateModelCatalog(body, workspaceDirectory)
+            path == "/api/model/default" && verb == "GET" ->
+                translateDefaultModel(body, workspaceDirectory)
             path == "/api/session" || path.matches(Regex("^/api/session/[^/]+$")) ->
                 rejected(501, "No V2 response mapping for $verb $path")
             else -> rejected(501, "No verified V2 response mapping for $verb $path")
         }
+    }
+
+    private fun translateProjectList(body: String): OpenCodeV2ResponseTranslation {
+        val projects = runCatching { JSONArray(body) }.getOrElse {
+            return rejected(502, "CodeArts V1 project list response is not a JSON array")
+        }
+        val result = JSONArray()
+        for (index in 0 until projects.length()) {
+            val project = projects.optJSONObject(index)
+                ?: return rejected(502, "CodeArts V1 project list contains a non-object item at index $index")
+            val id = project.stringOrNull("id")
+                ?: return rejected(502, "CodeArts V1 project at index $index has no id")
+            val worktree = project.stringOrNull("worktree")
+                ?: return rejected(502, "CodeArts V1 project at index $index has no worktree")
+            val time = project.optJSONObject("time")?.let { JSONObject(it.toString()) }
+                ?: JSONObject()
+            val converted = JSONObject()
+                .put("id", id)
+                .put("canonical", worktree)
+                .put("worktree", worktree)
+                .put("time", time)
+                .put("sandboxes", project.optJSONArray("sandboxes")?.let { JSONArray(it.toString()) } ?: JSONArray())
+            result.put(converted)
+        }
+        return OpenCodeV2ResponseTranslation.Json(result.toString())
+    }
+
+    /**
+     * CodeArts V1 /config exposes the same provider/model catalogue the V1 UI
+     * renders. Its provider entries use models as an object map; V2 expects a
+     * list payload wrapped with the requested location.
+     */
+    private fun translateProviderCatalog(
+        body: String,
+        workspaceDirectory: String,
+    ): OpenCodeV2ResponseTranslation {
+        val config = runCatching { JSONObject(body) }.getOrElse {
+            return rejected(502, "CodeArts V1 config response is not a JSON object")
+        }
+        val providers = config.optJSONObject("provider") ?: JSONObject()
+        val data = JSONArray()
+        forKeys@ for (providerID in providers.keys()) {
+            val provider = providers.optJSONObject(providerID) ?: continue@forKeys
+            val models = JSONArray()
+            provider.optJSONObject("models")?.let { modelMap ->
+                for (modelID in modelMap.keys()) {
+                    val model = modelMap.optJSONObject(modelID) ?: continue
+                    models.put(
+                        JSONObject()
+                            .put("id", modelID)
+                            .put("name", model.stringOrNull("name") ?: modelID),
+                    )
+                }
+            }
+            data.put(
+                JSONObject()
+                    .put("id", providerID)
+                    .put("name", provider.stringOrNull("name") ?: providerID)
+                    .put("models", models),
+            )
+        }
+        return OpenCodeV2ResponseTranslation.Json(
+            JSONObject()
+                .put("location", JSONObject().put("directory", workspaceDirectory))
+                .put("data", data)
+                .toString(),
+        )
+    }
+
+    private fun translateModelCatalog(
+        body: String,
+        workspaceDirectory: String,
+    ): OpenCodeV2ResponseTranslation = OpenCodeV2ResponseTranslation.Json(
+        JSONObject()
+            .put("location", JSONObject().put("directory", workspaceDirectory))
+            .put("data", modelList(body) ?: JSONArray())
+            .toString(),
+    )
+
+    private fun translateDefaultModel(
+        body: String,
+        workspaceDirectory: String,
+    ): OpenCodeV2ResponseTranslation {
+        val models = modelList(body)
+        val first = models?.optJSONObject(0)
+        val data = if (first == null) {
+            JSONObject.NULL
+        } else {
+            JSONObject()
+                .put("providerID", first.optString("providerID"))
+                .put("modelID", first.optString("id"))
+        }
+        return OpenCodeV2ResponseTranslation.Json(
+            JSONObject()
+                .put("location", JSONObject().put("directory", workspaceDirectory))
+                .put("data", data)
+                .toString(),
+        )
+    }
+
+    private fun modelList(body: String): JSONArray? {
+        val config = runCatching { JSONObject(body) }.getOrElse { return null }
+        val providers = config.optJSONObject("provider") ?: return JSONArray()
+        val models = JSONArray()
+        for (providerID in providers.keys()) {
+            val provider = providers.optJSONObject(providerID) ?: continue
+            val modelMap = provider.optJSONObject("models") ?: continue
+            for (modelID in modelMap.keys()) {
+                val model = modelMap.optJSONObject(modelID) ?: continue
+                models.put(
+                    JSONObject()
+                        .put("providerID", providerID)
+                        .put("id", modelID)
+                        .put("name", model.stringOrNull("name") ?: modelID),
+                )
+            }
+        }
+        return models
     }
 
     private fun translateSessionList(body: String): OpenCodeV2ResponseTranslation {
