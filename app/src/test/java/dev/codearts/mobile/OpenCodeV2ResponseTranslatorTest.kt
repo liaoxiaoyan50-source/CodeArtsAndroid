@@ -139,7 +139,7 @@ class OpenCodeV2ResponseTranslatorTest {
               "directory":"/workspace",
               "title":"Reverted session",
               "time":{"created":100,"updated":200},
-              "revert":{"messageID":"msg_1","snapshot":"snap_1","diff":"--- a/file\\n+++ b/file"}
+              "revert":{"messageID":"msg_1","snapshot":"snap_1","diff":"--- a/file\n+++ b/file"}
             }
         """.trimIndent()
 
@@ -165,11 +165,12 @@ class OpenCodeV2ResponseTranslatorTest {
     }
 
     @Test
-    fun `does not claim provider and agent responses are converted yet`() {
+    fun `converts provider catalogue from V1 config and still rejects agent responses`() {
         val provider = OpenCodeV2ResponseTranslator.translate(
             method = "GET",
             path = "/api/provider",
-            body = """{"all":[],"default":{},"connected":[]}""",
+            body = """{"provider":{"demo":{"name":"Demo","models":{"m1":{"name":"Model One"}}}}}""",
+            workspaceDirectory = "/workspace",
         )
         val agent = OpenCodeV2ResponseTranslator.translate(
             method = "GET",
@@ -177,7 +178,12 @@ class OpenCodeV2ResponseTranslatorTest {
             body = "[]",
         )
 
-        assertTrue(provider is OpenCodeV2ResponseTranslation.Rejected)
+        assertTrue(provider is OpenCodeV2ResponseTranslation.Json)
+        val payload = JSONObject((provider as OpenCodeV2ResponseTranslation.Json).body)
+        assertEquals("/workspace", payload.getJSONObject("location").getString("directory"))
+        val first = payload.getJSONArray("data").getJSONObject(0)
+        assertEquals("demo", first.getString("id"))
+        assertEquals("m1", first.getJSONArray("models").getJSONObject(0).getString("id"))
         assertTrue(agent is OpenCodeV2ResponseTranslation.Rejected)
     }
 

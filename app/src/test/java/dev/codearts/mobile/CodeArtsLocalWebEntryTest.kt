@@ -6,14 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodeArtsLocalWebEntryTest {
-    @Test fun opensTheOfficialCliWebManagementRootOnItsDedicatedPort() {
+    @Test fun opensTheV2CompatibilityBridgeWhileTheCliKeepsItsOwnPort() {
         assertEquals(4097, CodeArtsLocalWebEntry.PORT)
-        assertEquals("http://127.0.0.1:4097/", CodeArtsLocalWebEntry.HOME_URL)
+        assertEquals(4098, CodeArtsLocalWebEntry.COMPAT_PORT)
+        assertEquals("http://127.0.0.1:4098/", CodeArtsLocalWebEntry.HOME_URL)
     }
 
-    @Test fun keepsOnlyTheLoopbackCodeArtsServiceOriginInsideTheLocalWebView() {
+    @Test fun keepsOnlyLoopbackOriginsInsideTheLocalWebView() {
         assertTrue(CodeArtsLocalWebEntry.isLocalService("http", "127.0.0.1", 4097))
         assertTrue(CodeArtsLocalWebEntry.isLocalService("http", "localhost", 4097))
+        assertTrue(CodeArtsLocalWebEntry.isLocalService("http", "127.0.0.1", 4098))
+        assertTrue(CodeArtsLocalWebEntry.isLocalService("http", "localhost", 4098))
         assertFalse(CodeArtsLocalWebEntry.isLocalService("https", "127.0.0.1", 4097))
         assertFalse(CodeArtsLocalWebEntry.isLocalService("http", "192.168.1.10", 4097))
         assertFalse(CodeArtsLocalWebEntry.isLocalService("http", "127.0.0.1", 4096))

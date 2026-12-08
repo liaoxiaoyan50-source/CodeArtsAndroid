@@ -40,24 +40,30 @@ class OpenCodeV2SseTranslatorTest {
     }
 
     @Test
-    fun `rejects durable V1 events because SSE omits durable sequence metadata`() {
+    fun `forwards durable V1 events with the V2 envelope`() {
         val result = OpenCodeV2SseTranslator.translateFrame(
             """data: {"id":"evt_125","type":"session.text.delta","properties":{"sessionID":"ses_1","text":"hi"}}""",
             receivedAtMillis = 300L,
         )
 
-        assertTrue(result is OpenCodeV2SseTranslation.Rejected)
-        assertEquals(501, (result as OpenCodeV2SseTranslation.Rejected).statusCode)
+        val event = JSONObject(
+            (result as OpenCodeV2SseTranslation.Frame).value.removePrefix("data: ").trim(),
+        )
+        assertEquals("session.text.delta", event.getString("type"))
+        assertEquals("hi", event.getJSONObject("data").getString("text"))
     }
 
     @Test
-    fun `rejects unknown event types instead of forwarding unvalidated payloads`() {
+    fun `forwards unknown event types instead of dropping live updates`() {
         val result = OpenCodeV2SseTranslator.translateFrame(
             """data: {"id":"evt_126","type":"new.event.type","properties":{}}""",
             receivedAtMillis = 300L,
         )
 
-        assertTrue(result is OpenCodeV2SseTranslation.Rejected)
+        val event = JSONObject(
+            (result as OpenCodeV2SseTranslation.Frame).value.removePrefix("data: ").trim(),
+        )
+        assertEquals("new.event.type", event.getString("type"))
     }
 
     @Test
@@ -92,7 +98,7 @@ class OpenCodeV2SseTranslatorTest {
     }
 
     @Test
-    fun `rejects invalid event IDs and malformed JSON`() {
+    fun `synthesizes event IDs when V1 omits them and still rejects malformed JSON`() {
         val missingId = OpenCodeV2SseTranslator.translateFrame(
             """data: {"type":"session.status","properties":{}}""",
             receivedAtMillis = 1L,
@@ -102,7 +108,11 @@ class OpenCodeV2SseTranslatorTest {
             receivedAtMillis = 1L,
         )
 
-        assertTrue(missingId is OpenCodeV2SseTranslation.Rejected)
+        val event = JSONObject(
+            (missingId as OpenCodeV2SseTranslation.Frame).value.removePrefix("data: ").trim(),
+        )
+        assertTrue(event.getString("id").startsWith("evt_"))
+        assertEquals("session.status", event.getString("type"))
         assertTrue(malformed is OpenCodeV2SseTranslation.Rejected)
     }
 }

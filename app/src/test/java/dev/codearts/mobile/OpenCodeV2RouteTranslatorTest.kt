@@ -160,7 +160,7 @@ class OpenCodeV2RouteTranslatorTest {
     }
 
     @Test
-    fun `rejects V2 message cursor order and type filters without V1 equivalents`() {
+    fun `rejects V2 message cursor filters but forwards ordering`() {
         val cursor = OpenCodeV2RouteTranslator.translate(
             OpenCodeV2Request(
                 method = "GET",
@@ -177,7 +177,7 @@ class OpenCodeV2RouteTranslatorTest {
         )
 
         assertTrue(cursor is OpenCodeV2Translation.Rejected)
-        assertTrue(order is OpenCodeV2Translation.Rejected)
+        assertEquals("asc", (order as OpenCodeV2Translation.Forward).request.query["order"])
     }
 
     @Test
@@ -198,6 +198,21 @@ class OpenCodeV2RouteTranslatorTest {
         assertEquals(1, parts.length())
         assertEquals("text", parts.getJSONObject(0).getString("type"))
         assertEquals("Explain this project", parts.getJSONObject(0).getString("text"))
+    }
+
+    @Test
+    fun `accepts the V2 prompt envelope with empty optional collections`() {
+        val result = OpenCodeV2RouteTranslator.translate(
+            OpenCodeV2Request(
+                method = "POST",
+                path = "/api/session/ses_123/prompt",
+                body = """{"id":"msg_1","text":"hi","files":[],"agents":[],"metadata":{},"delivery":null,"resume":false}""",
+            ),
+        )
+
+        val forwarded = (result as OpenCodeV2Translation.Forward).request
+        assertEquals("/session/ses_123/prompt_async", forwarded.path)
+        assertEquals("msg_1", JSONObject(forwarded.body!!).getString("messageID"))
     }
 
     @Test
@@ -259,8 +274,8 @@ class OpenCodeV2RouteTranslatorTest {
 
         assertEquals("/agent", agent.request.path)
         assertEquals(mapOf("directory" to "/workspace"), agent.request.query)
-        assertEquals("/provider", provider.request.path)
-        assertEquals(mapOf("directory" to "/workspace"), provider.request.query)
+        assertEquals("/config", provider.request.path)
+        assertEquals(emptyMap<String, String>(), provider.request.query)
     }
 
     @Test
