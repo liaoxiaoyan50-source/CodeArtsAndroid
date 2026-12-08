@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private val installing = AtomicBoolean(false)
     private val liveLog = RuntimeLogBuffer(MAX_VISIBLE_LOG_LINES)
     private var fileChooserCallback: android.webkit.ValueCallback<Array<Uri>>? = null
+    private var bridgeServer: CodeArtsV2BridgeServer? = null
 
     private val openDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         fileChooserCallback?.onReceiveValue(uris.toTypedArray())
@@ -309,8 +310,37 @@ class MainActivity : ComponentActivity() {
         statusPanel.visibility = View.GONE
         webView.visibility = View.VISIBLE
         progress.visibility = View.VISIBLE
-        appendLog("WebView 直接打开官方 CodeArts CLI Web 管理页面：${CodeArtsLocalWebEntry.HOME_URL}")
+        startV2Bridge()
+        if (bridgeServer == null) return
+        appendLog("WebView 打开 V2 兼容桥：${CodeArtsLocalWebEntry.HOME_URL}（原始页面与静态资源仍由 4097 的 CLI 提供）")
         webView.loadUrl(CodeArtsLocalWebEntry.HOME_URL)
+    }
+
+    private fun startV2Bridge(): Boolean {
+        bridgeServer?.stop()
+        val server = CodeArtsV2BridgeServer(
+            workspaceDirectory = CodeArtsWorkspaceTrustSettings.GUEST_WORKSPACE_PATH,
+            pid = android.os.Process.myPid().toLong(),
+            credentials = {
+                val username = ServerSession.username
+                val password = ServerSession.password
+                if (username != null && password != null) username to password else null
+            },
+        )
+        try {
+            server.start()
+            bridgeServer = server
+            appendLog("V2 兼容桥已启动：${CodeArtsV2BridgeServer.BIND_HOST}:${CodeArtsV2BridgeServer.COMPAT_PORT}")
+            return true
+        } catch (error: Exception) {
+            bridgeServer = null
+            showStatus(
+                "无法启动 V2 兼容桥",
+                "${error.javaClass.simpleName}: ${error.message}\n请重试；CLI 仍在 4097 提供服务。",
+            )
+            appendLog("V2 BRIDGE ERROR: ${error.javaClass.simpleName}: ${error.message}")
+            return false
+        }
     }
 
     private fun beginStartup() {
@@ -633,6 +663,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         polling.set(false)
+        bridgeServer?.stop()
+        bridgeServer = null
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.webChromeClient = null
