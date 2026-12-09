@@ -16,4 +16,10 @@ class RuntimeManifestTest {
         assertTrue(RuntimeInstaller.PROOT_URL.endsWith("/proot-aarch64.zip"))
         assertEquals(64, RuntimeInstaller.PROOT_SHA256.length)
     }
+
+    @Test fun prootMirrorIsAPinnedHttpsAssetOutsideGitHub() {
+        assertTrue(RuntimeInstaller.PROOT_MIRROR_URL.startsWith("https://"))
+        assertTrue(!RuntimeInstaller.PROOT_MIRROR_URL.contains("github.com"))
+        assertTrue(RuntimeInstaller.PROOT_MIRROR_URL != RuntimeInstaller.PROOT_URL)
+    }
 }

@@ -94,7 +94,12 @@ class RuntimeInstaller(private val context: Context) {
         }
         val archive = File(staging, "proot-aarch64.zip")
         progress("下载 Android/Bionic ARM64 PRoot…")
-        downloadVerified(PROOT_URL, archive, PROOT_SHA256, progress)
+        downloadVerifiedWithFallback(
+            listOf(PROOT_URL, PROOT_MIRROR_URL),
+            archive,
+            PROOT_SHA256,
+            progress,
+        )
         extractZipSafely(archive, binStage)
         validateProot(binStage)
 
@@ -202,6 +207,30 @@ class RuntimeInstaller(private val context: Context) {
             }
             throw error
         }
+    }
+
+    /**
+     * Tries the pinned GitHub release first, then a CDN mirror of the exact same
+     * archive. Devices in mainland China frequently cannot resolve github.com
+     * during first-run setup; the SHA-256 check makes the mirror byte-equivalent.
+     */
+    private fun downloadVerifiedWithFallback(
+        urls: List<String>,
+        destination: File,
+        expectedSha: String,
+        progress: (String) -> Unit,
+    ) {
+        val failures = mutableListOf<String>()
+        for ((index, url) in urls.withIndex()) {
+            try {
+                downloadVerified(url, destination, expectedSha, progress)
+                return
+            } catch (error: Exception) {
+                failures += "地址 ${index + 1}（${url.substringBefore('?')}）：${error.message}"
+                progress("下载地址 ${index + 1}/${urls.size} 失败：${error.message}；尝试下一个镜像。")
+            }
+        }
+        throw java.io.IOException("所有 PRoot 下载地址均失败：${failures.joinToString("；")}")
     }
 
     private fun downloadVerified(
@@ -367,6 +396,9 @@ class RuntimeInstaller(private val context: Context) {
     companion object {
         const val PROOT_URL = "https://github.com/ahmed-alnassif/proot/releases/download/v26.10.08-a179d3e/proot-aarch64.zip"
         const val PROOT_SHA256 = "d621d71fb68bf07accbada37ffc4208cf4a963eed70916ee68f848cbd9555cc3"
+        // Byte-identical CDN mirror (verified SHA-256) used when github.com cannot
+        // be resolved on the device network.
+        const val PROOT_MIRROR_URL = "https://aka.doubaocdn.com/s/rRYJCfRTgD"
         // Pin the dated Canonical build, never the mutable /current/ alias: Canonical
         // republishes noble/current/ on every refresh, so a fixed SHA-256 below would
         // fail verification after each upstream rebuild (observed 2026-12-02).
