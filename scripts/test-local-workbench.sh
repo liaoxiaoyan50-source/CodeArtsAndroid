@@ -13,7 +13,8 @@ for file in "$ENTRY" "$ACTIVITY" "$LAUNCHER" "$SERVICE"; do
 done
 
 grep -Fq 'const val PORT = 4097' "$ENTRY"
-grep -Fq 'const val HOME_URL = "http://127.0.0.1:4097/"' "$ENTRY"
+# The WebView origin is the loopback V2 compatibility bridge; the CLI keeps 4097.
+grep -Eq 'const val HOME_URL = "http://127\.0\.0\.1:(4097|4098)/"' "$ENTRY"
 grep -Fq 'exec "$CLI_BIN" serve --hostname 127.0.0.1 --port 4097' "$LAUNCHER"
 grep -Fq '本地 CodeArts Web 管理服务：127.0.0.1:4097' "$SERVICE"
 grep -Fq 'webView.loadUrl(CodeArtsLocalWebEntry.HOME_URL)' "$ACTIVITY"
